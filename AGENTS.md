@@ -67,6 +67,9 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
 ## Building and verification
 
 - `gradle :app:testDebugUnitTest :app:assembleRelease` with JDK 21 and the Gradle version in `nightly.yml`.
+- Never download or install a toolchain (JDK, Gradle, Android SDK, container images), not even into a
+  temporary folder. If the tools are not already on the machine, do not build locally: leave it to CI and
+  say clearly that the change has not been built or tested.
 - `.github/workflows/nightly.yml` is the only workflow. It builds nightlies for pushes and once a day, and
   a stable GitHub Release for a version tag. Nightlies are workflow artifacts, not Releases.
 - `versionName` in `app/build.gradle.kts` is the next stable version and always has three numbers. Raise it
