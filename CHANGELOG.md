@@ -5,6 +5,7 @@ The release workflow publishes the section of the tagged version as the release 
 ## 2.0.1
 
 - On the About page, Open source licenses now comes before Legal and privacy.
+- Shortened some texts, such as the dialog for withdrawing your agreement.
 
 ## 2.0.0
 
