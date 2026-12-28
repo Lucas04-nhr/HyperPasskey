@@ -77,13 +77,14 @@ android {
         minSdk = 34
         targetSdk = 37
         versionCode = providers.environmentVariable("BUILD_VERSION_CODE").orNull?.toInt() ?: 1000
-        // The next stable version, without a suffix. Raise it right after a release: every build that is
+        // The next stable version, without a suffix. Raise it right after a release: every CI build that is
         // not stable is a nightly of this version (2.0.0-stable < 2.0.1-nightly < 2.0.1-stable).
         // Always three numbers: upstream tags have two (v1.6).
-        // CI sets RELEASE_BUILD for version tags.
+        // CI sets RELEASE_BUILD for version tags. Local builds end in "-debug".
         versionName = "2.0.1"
+        val ci = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
         val stable = providers.environmentVariable("RELEASE_BUILD").orNull == "true"
-        versionNameSuffix = if (stable) "-stable" else "-nightly"
+        versionNameSuffix = if (!ci) "-debug" else if (stable) "-stable" else "-nightly"
     }
     sourceSets.getByName("main") {
         this.java.directories.add(upstream.resolve("java").path)

@@ -80,9 +80,8 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
 
   Pass the next number in `BUILD_VERSION_CODE`.
 - The version name of a local build always ends in `-debug`, never in `-nightly` or `-stable`.
-  `app/build.gradle.kts` does not do this yet: it adds `-nightly` outside CI too. Before the first
-  local build, make it add `-debug` when `GITHUB_ACTIONS` is not `true`, and let `Versions.java` accept that
-  suffix and treat it like a nightly, because the update check rejects it now. HyperBackport has both changes.
+  `app/build.gradle.kts` adds the suffix to every build outside GitHub Actions. The update check treats such a build
+  like a nightly, but also offers it the published build with the same number.
 - Name a copy of the APK `HyperPasskey-v<version>-debug.<number>.apk`, such as
   `HyperPasskey-v2.0.1-debug.1009.apk`.
 - Sign local builds, debug builds included, with the release key, so that they can replace an installed CI
