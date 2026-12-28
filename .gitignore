@@ -2,3 +2,10 @@ out/
 *.keystore
 *.jks
 __pycache__/
+.gradle/
+.kotlin/
+build/
+local.properties
+.DS_Store
+# About page data, written by .github/scripts/about_info.sh in the nightly workflow
+app/src/main/assets/about/

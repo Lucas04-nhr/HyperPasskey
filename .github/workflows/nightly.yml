@@ -1,0 +1,407 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Lucas04-nhr
+
+name: Nightly Build
+
+# Builds the signed, R8-minified release APK and uploads it as a workflow artifact, together with the R8
+# mapping file that decodes its stack traces. The run summary lists their SHA-256 checksums.
+#
+# - The scheduled run (main, once a day) and pushes build new commits only.
+#   They skip a commit that a nightly APK artifact was already built from, on any branch, until that
+#   artifact expires.
+# - Running the workflow by hand, or running a job again, always builds. Tick "Build a debug APK" to
+#   build the debug APK instead (not minified, so there is no mapping file). Debug builds are not
+#   counted as nightlies in the check for new commits.
+# - A pushed version tag (v2.0.0) makes a stable build of the tagged commit; every other build is
+#   a nightly. The tag must match versionName in app/build.gradle.kts. Versions have three numbers;
+#   upstream tags have two (v1.6) and start no build.
+# - versionName is the next stable version, without a suffix, and nightlies come before it:
+#   2.0.0-nightly < 2.0.0-stable < 2.1.0-nightly < 2.1.0-stable. Raise it after each release; a nightly of
+#   a version that is already released stops with an error.
+# - The build number (versionCode) is the last one plus one, for nightly and stable builds alike.
+#   Numbers are stored as git refs, refs/build-number/<number>, which point to the commit that was
+#   built. Skipped runs take no number; a failed build keeps the one it took. To go on from a
+#   higher number, create its ref by hand.
+# - The "release" job then publishes a stable build as a GitHub Release of github-actions[bot].
+#   The notes are the section of that version in CHANGELOG.md; without one the build stops.
+#
+# Secrets:
+# - KEYSTORE_BASE64: the keystore, base64-encoded, with one key
+# - KEYSTORE_PASSWORD: the password of the keystore and of the key
+# - SERVERCHAN_SENDKEY (optional): a ServerChan Max send key (scx-...)
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  schedule:
+    - cron: "0 3 * * *" # Daily at 3:00
+      timezone: "Europe/Copenhagen"
+  workflow_dispatch:
+    inputs:
+      debug:
+        description: Build a debug APK instead of the R8-minified release APK
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # AGP 9.5 needs Gradle 9; this is the version the Miuix main branch uses
+  GRADLE_VERSION: "9.9.2"
+  APK_PREFIX: HyperPasskey-v
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      # For the build number refs; the job that runs Gradle cannot write
+      contents: write
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      previous: ${{ steps.check.outputs.previous }}
+      number: ${{ steps.number.outputs.number }}
+    env:
+      # A version tag makes a stable build
+      RELEASE_BUILD: ${{ github.ref_type == 'tag' && !inputs.debug }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # The summary lists the commits since the previous nightly
+          fetch-depth: 0
+
+      - name: Check the version tag
+        if: env.RELEASE_BUILD == 'true'
+        run: |
+          version="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)"
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error title=Wrong version tag::$GITHUB_REF_NAME does not match versionName $version."
+            exit 1
+          fi
+          if [ -z "$(.github/scripts/release_notes.sh "$version")" ]; then
+            echo "::error title=No release notes::CHANGELOG.md has no section \"## $version\"."
+            exit 1
+          fi
+
+      - name: Check for new commits
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEBUG_BUILD: ${{ inputs.debug }}
+        run: |
+          # One line per APK artifact, newest first: kind, build number, expired, commit.
+          list="$RUNNER_TEMP/artifacts.tsv"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '
+            .artifacts[]
+            | select(.name | startswith(env.APK_PREFIX))
+            | (.name | capture("-(?<kind>nightly|nightly-debug)\\.(?<number>[0-9]{1,7})\\.apk$")) as $build
+            | [$build.kind, $build.number, .expired, .workflow_run.head_sha] | @tsv' > "$list"
+
+          # The summary lists the commits since the newest nightly in this branch's history
+          previous=""
+          while IFS=$'\t' read -r kind _ _ sha; do
+            [ "$kind" = "nightly" ] && [ "$sha" != "$GITHUB_SHA" ] || continue
+            if git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+              previous="$sha"
+              break
+            fi
+          done < "$list"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+          built="$(awk -F '\t' -v sha="$GITHUB_SHA" \
+            '$1 == "nightly" && $3 == "false" && $4 == sha { print $2; exit }' "$list")"
+          if [ -n "$built" ] && [ "$RELEASE_BUILD" != "true" ] && [ "$GITHUB_RUN_ATTEMPT" = "1" ] \
+              && { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; }; then
+            message="Skipped: nightly $built already builds ${GITHUB_SHA:0:7}."
+            echo "$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # A nightly must not follow the stable build of its version. Debug builds are never offered as updates.
+          version="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)"
+          released="$(git rev-parse --quiet --verify "refs/tags/v$version^{commit}" || true)"
+          if [ "$RELEASE_BUILD" != "true" ] && [ "$DEBUG_BUILD" != "true" ] && [ -n "$released" ] \
+              && git merge-base --is-ancestor "$released" HEAD; then
+            if [ "$released" = "$(git rev-parse HEAD)" ] \
+                && { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; }; then
+              message="Skipped: ${GITHUB_SHA:0:7} is the stable version $version."
+              echo "$message"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error title=Version already released::Raise versionName in app/build.gradle.kts: $version is already released."
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Take the next build number
+        id: number
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Creating a ref fails when it exists, so two runs can never take the same number
+          for _ in 1 2 3 4 5; do
+            last="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/build-number/" \
+              --jq '.[].ref | ltrimstr("refs/build-number/")' | sort -n | tail -n 1)"
+            number="$(( ${last:-1000} + 1 ))"
+            if gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" --silent \
+                -f ref="refs/build-number/$number" -f sha="$(git rev-parse HEAD)"; then
+              echo "Build number: $number"
+              echo "number=$number" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error title=No build number::Could not create refs/build-number/$number."
+          exit 1
+
+  nightly:
+    needs: prepare
+    if: needs.prepare.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    env:
+      # Scheduled runs have no inputs, so they always build the release
+      BUILD_TYPE: ${{ inputs.debug && 'debug' || 'release' }}
+      # A version tag makes a stable build; Gradle ends its version name in "-stable", all others in "-nightly"
+      RELEASE_BUILD: ${{ github.ref_type == 'tag' && !inputs.debug }}
+      BUILD_VERSION_CODE: ${{ needs.prepare.outputs.number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # The summary lists the commits since the previous nightly
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          # A nightly signed with a random debug key could not update an installed build
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error title=Signing key missing::Set the $name secret."
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/signing.keystore"
+          base64 -d <<< "$KEYSTORE_BASE64" > "$keystore"
+          alias="$(LC_ALL=C keytool -list -rfc -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD \
+            | sed -n 's/^Alias name: //p' | head -n 1)"
+          if [ -z "$alias" ]; then
+            echo "::error title=Signing key missing::KEYSTORE_BASE64 has no key, or KEYSTORE_PASSWORD is wrong."
+            exit 1
+          fi
+          echo "::add-mask::$alias"
+          echo "SIGNING_STORE_FILE=$keystore" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+
+      - name: Write About page data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The repository (fork or original), the commit and the contributors with their avatars
+        run: .github/scripts/about_info.sh
+
+      - name: Build APK
+        id: build
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          gradle --no-daemon clean "assemble${BUILD_TYPE^}"
+
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          apk="app/build/outputs/apk/$BUILD_TYPE/app-$BUILD_TYPE.apk"
+          certs="$("$apksigner" verify --print-certs "$apk")"
+          if grep -q "CN=Android Debug" <<< "$certs"; then
+            echo "::error title=Wrong signing key::$apk is signed with the debug key."
+            exit 1
+          fi
+          cert="$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$certs" | head -n 1)"
+          echo "cert=$cert" >> "$GITHUB_OUTPUT"
+
+          metadata="app/build/outputs/apk/$BUILD_TYPE/output-metadata.json"
+          version="$(jq -r '.elements[0].versionName' "$metadata")"
+          code="$(jq -r '.elements[0].versionCode' "$metadata")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # The app's update check reads nightly and stable names, but not debug ones.
+          # The version name ends in "-nightly" or "-stable" already.
+          suffix=""
+          [ "$BUILD_TYPE" = "debug" ] && suffix="-debug"
+          echo "name=v${version}${suffix}.${code}" >> "$GITHUB_OUTPUT"
+
+      - name: Name the files
+        id: package
+        env:
+          NAME: ${{ steps.build.outputs.name }}
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$dist"
+          # The app's update check reads this name, see Versions.java
+          apk="$dist/${APK_PREFIX}${NAME#v}.apk"
+          cp "app/build/outputs/apk/$BUILD_TYPE/app-$BUILD_TYPE.apk" "$apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+          # R8 mapping file, to decode stack traces (retrace) from a release build
+          if [ "$BUILD_TYPE" = "release" ]; then
+            mapping="$dist/HyperPasskey-mapping-${NAME}.zip"
+            zip -jq "$mapping" app/build/outputs/mapping/release/mapping.txt
+            echo "mapping=$mapping" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK
+        id: upload-apk
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.apk }}
+          if-no-files-found: error
+
+      - name: Upload R8 mapping
+        id: upload-mapping
+        if: env.BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ steps.package.outputs.mapping }}
+          if-no-files-found: error
+
+      - name: Write summary
+        env:
+          NAME: ${{ steps.build.outputs.name }}
+          CERT: ${{ steps.build.outputs.cert }}
+          PREVIOUS: ${{ needs.prepare.outputs.previous }}
+          APK: ${{ steps.package.outputs.apk }}
+          APK_URL: ${{ steps.upload-apk.outputs.artifact-url }}
+          MAPPING: ${{ steps.package.outputs.mapping }}
+          MAPPING_URL: ${{ steps.upload-mapping.outputs.artifact-url }}
+        run: |
+          row() {
+            printf '| [%s](%s) | %s | `%s` |\n' "$(basename "$1")" "$2" "$(du -h "$1" | cut -f 1)" "$(sha256sum "$1" | cut -d ' ' -f 1)"
+          }
+          {
+            echo "## Build $NAME"
+            echo
+            echo "Built from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA:0:7}\`."
+            echo
+            echo "| File | Size | SHA-256 |"
+            echo "| --- | --- | --- |"
+            row "$APK" "$APK_URL"
+            if [ -n "$MAPPING" ]; then
+              row "$MAPPING" "$MAPPING_URL"
+              echo
+              echo "The APK is an R8-minified release build. Decode its stack traces with the mapping zip (\`retrace mapping.txt stacktrace.txt\`)."
+            else
+              echo
+              echo "The APK is a **debug build** (not minified), built by hand. It is not counted as a nightly."
+            fi
+            echo
+            echo "APK signing certificate SHA-256: \`$CERT\`"
+            if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$PREVIOUS" HEAD 2>/dev/null; then
+              echo
+              echo "### Changes since the previous nightly (${PREVIOUS:0:7})"
+              echo
+              git log --no-merges --format='- %s (%h)' -n 50 "$PREVIOUS..HEAD"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send ServerChan push
+        # Push when the nightly was uploaded or the run failed, not when it was skipped
+        if: ${{ !cancelled() && (failure() || steps.upload-apk.outcome == 'success') }}
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          JOB_STATUS: ${{ job.status }}
+          NAME: ${{ steps.build.outputs.name }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload-apk.outcome }}
+          MAPPING_OUTCOME: ${{ steps.upload-mapping.outcome }}
+        run: |
+          repo="${GITHUB_REPOSITORY#*/}"
+          if [ "$JOB_STATUS" = "success" ]; then
+            export TITLE="Hyper Passkey nightly built"
+            export SHORT="$repo: Built $NAME"
+          else
+            export TITLE="Hyper Passkey nightly failed"
+            if [ "$BUILD_OUTCOME" = "failure" ]; then
+              export SHORT="$repo: Could not build the APK"
+            elif [ "$UPLOAD_OUTCOME" != "success" ] || [ "$MAPPING_OUTCOME" = "failure" ]; then
+              export SHORT="$repo: Could not upload the artifacts"
+            else
+              export SHORT="$repo: The nightly workflow failed"
+            fi
+          fi
+          export DESP="- Build: \`${NAME:-unknown}\` ($BUILD_TYPE)
+          - Commit: \`${GITHUB_SHA:0:7}\` on \`$GITHUB_REF_NAME\`
+          - Trigger: \`$GITHUB_EVENT_NAME\`
+          - APK: \`${BUILD_OUTCOME:-skipped}\`
+          - Upload: \`${UPLOAD_OUTCOME:-skipped}\`"
+          if [ "$JOB_STATUS" = "success" ]; then
+            DESP+=$'\n\n'"[Download the artifacts](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}#artifacts)"
+          fi
+          .github/scripts/serverchan.sh
+
+  release:
+    needs: [prepare, nightly]
+    if: github.ref_type == 'tag' && !inputs.debug
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download the artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.prepare.outputs.number }}
+        run: |
+          mkdir release
+          # The artifacts are single files, uploaded without an extra zip, so save them as they are
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '
+            .artifacts[]
+            | select(.name | startswith(env.APK_PREFIX) and endswith("-stable.\(env.NUMBER).apk"))
+            | [.id, .digest, .name] | @tsv' | sort -n |
+          while IFS=$'\t' read -r id digest name; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "release/$name"
+            echo "${digest#sha256:}  release/$name" | sha256sum --check
+          done
+          file="release/$APK_PREFIX${GITHUB_REF_NAME#v}-stable.$NUMBER.apk"
+          [ -s "$file" ] || { echo "::error title=Release file missing::$file"; exit 1; }
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/scripts/release_notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --latest \
+            --title "Hyper Passkey $GITHUB_REF_NAME" --notes-file notes.md

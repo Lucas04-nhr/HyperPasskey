@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Binder;
+import android.os.Bundle;
 import android.util.Log;
 
 import java.lang.reflect.Constructor;
@@ -31,6 +32,10 @@ import io.github.libxposed.api.XposedModule;
 public class Hook extends XposedModule {
     static final String TAG = "HyperNative";
     static final String SELF = "pro.dotslash.hypernative";
+    /** GET_secure key for which the hooks in system_server return {@link #HOOK_PRINT} to the module UI. */
+    static final String HOOK_PRINT_KEY = "hyperpasskey_hook_print";
+    /** Fingerprint of the hook code, filled in by the Gradle build (buildSrc). */
+    static final String HOOK_PRINT = "@HOOK_PRINT@";
 
     static final String GMS_CHOOSER = "com.google.android.gms/.identitycredentials.ui.CredentialChooserActivity";
     static final String GMS_HYBRID = "com.google.android.gms/.auth.api.credentials.credman.service.RemoteService";
@@ -365,6 +370,12 @@ public class Hook extends XposedModule {
         // it has no effect. Instead, run HyperNative's own GET_secure calls for these keys as system.
         int n = hookAllMethods(provider, "call", chain -> {
             List<Object> args = chain.getArgs();
+            if (args.size() == 3 && "GET_secure".equals(args.get(0))
+                    && HOOK_PRINT_KEY.equals(args.get(1)) && isSelf(chain.getThisObject())) {
+                Bundle reply = new Bundle();
+                reply.putString("value", HOOK_PRINT);
+                return reply;
+            }
             if (args.size() != 3 || !"GET_secure".equals(args.get(0))
                     || !PROVIDER_KEYS.contains(String.valueOf(args.get(1)))
                     || !isSelf(chain.getThisObject())) return chain.proceed();

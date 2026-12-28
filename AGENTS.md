@@ -5,70 +5,63 @@ Notes for coding agents working in this repository. The user-facing documentatio
 
 ## Project
 
-HyperPasskey: an LSPosed module that restores native Android behavior on Chinese HyperOS (the system
-file picker and third-party passkey / password providers). It is a fork of
-[freefrank/hypernative](https://github.com/freefrank/hypernative) and follows it through a daily sync.
-The app still shows the upstream name, `HyperNative`.
+Hyper Passkey: an LSPosed module that restores native Android behavior on Chinese HyperOS (the system
+file picker and third-party passkey / password providers). It started as a fork of
+[freefrank/hypernative](https://github.com/freefrank/hypernative) and no longer syncs with it
+automatically. The displayed name is `Hyper Passkey`; the log tag is still `HyperNative`.
 
-- `src/pro/dotslash/hypernative/`:
-  - `Hook.java`: libxposed entry point and all hooks (system_server, Settings, Security Center,
-    Xiaomi scanner, SettingsProvider).
-  - `App.java`: connection to the Xposed framework, which provides the shared preferences.
-  - `Prefs.java`: preference keys. The UI writes them and the hooks read them, both through libxposed
-    remote preferences.
-  - `MainActivity.java`: settings page. `PasswordsActivity.java`: shortcut to the "Passwords and
-    accounts" page of Settings.
-- `META-INF/xposed/`: entry class, API versions and scope of the module.
-- `build.sh`: builds and signs the APK without Gradle (`javac`, D8, `aapt`, pyaxml).
-- `mkxml.py`: compiles the manifest and the resource XML files to binary XML.
-- `tools/make_icons.py`: generates the icon layers in `res/drawable-nodpi/`.
+- `src/pro/dotslash/hypernative/`: `Hook.java` (libxposed entry point and all hooks: system_server,
+  Settings, Security Center, Xiaomi scanner, SettingsProvider) and `Prefs.java` (preference keys. The UI
+  writes them and the hooks read them, both through libxposed remote preferences).
+- `res/`: icons and shortcuts. `tools/make_icons.py` generates the icon layers in `res/drawable-nodpi/`.
+- `META-INF/xposed/`: entry class, API versions and scope of the module. With
+  `staticScope=true` users can turn each app in `scope.list` on or off, but cannot add others. A newly
+  hooked app must be added to that list.
+- `buildSrc/`: copies the three folders above to `out/upstream` with the published package name, and
+  fills in the hook fingerprint.
+- `app/`: the app (Compose with Miuix), updates, strings and unit tests.
+- `ui/`: UI code shared with Hyper eSIM (its `probe/ui`), with the package name unchanged.
 
 ## Package name
 
 - The published package name is `top.lucas04.hyperpasskey`. Do not change it: installed copies could
   no longer be updated.
-- The sources keep the upstream name `pro.dotslash.hypernative`. `build.sh` replaces it in a copy of
-  the sources (`out/app`), which also covers files that upstream adds later. Do not rename it in the
-  sources: the sync resolves conflicts in favor of upstream and could undo the rename without an error.
+- `src/`, `res/` and `META-INF/` keep the upstream name `pro.dotslash.hypernative`, so that upstream
+  commits can still be picked by hand. The build replaces it in the copy.
 - Commands and documentation for users need the published name.
 
-## Upstream sync
+## Hooks and restarts
 
-- `.github/workflows/sync_upstream.yml` rebases `main` onto upstream every day with `-X ours`, so
-  upstream wins every conflict, and then force-pushes. Fetch before starting work, and keep changes to
-  upstream files small.
-- The same workflow file is used in the owner's other forks (PiliPlus, legado, legado-with-MD3,
-  webrtc-turn). Keep it identical; configure it through repository variables (`UPSTREAM_*`).
+- Updates that only change the UI must not ask for a restart. The build hashes the code of `Hook`, of every
+  app class it uses, and `META-INF/xposed/`. The hooks in system_server return this fingerprint to the
+  app (`HOOK_PRINT_KEY`), which compares it with its own in `ModuleStatus`.
+- Keep UI code out of `Hook.java`, which runs inside system processes. A class that `Hook` uses becomes part
+  of the fingerprint, so do not let it use classes that change with the UI.
+- Keep the preference keys, so that users do not lose their settings.
+
+## UI
+
+- Every page is written in Compose with Miuix components. Do not add Material 3.
+- Page state lives in model classes (`MainUiState`), not in the composables.
+- Use the system `Toast` for messages, and pull-to-refresh instead of refresh buttons.
+- Status colors follow SukiSU: green for working, red for not working.
+- All visible text is in `app/src/main/res` in four languages: `values` (English), `values-zh`,
+  `values-b+zh+Hant` and `values-ja`. Change them together.
 
 ## Building and verification
 
-- `./build.sh` writes `out/hypernative.apk`. Tool paths come from environment variables, listed at the
-  top of the script; `.github/workflows/build.yml` shows a complete set.
-- CI builds every push to `main` and every pull request. Pushing a `v*` tag publishes a GitHub Release.
-- Releases use the same signing key as Hyper eSIM, from the `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`
-  secrets. Without them CI signs with a throwaway key, and such a build cannot update an installed copy.
-  Never commit signing material or print it.
+- `gradle :app:testDebugUnitTest :app:assembleRelease` with JDK 21 and the Gradle version in `nightly.yml`.
+- `.github/workflows/nightly.yml` is the only workflow. It builds nightlies for pushes and once a day, and
+  a stable GitHub Release for a version tag. Nightlies are workflow artifacts, not Releases.
+- `versionName` in `app/build.gradle.kts` is the next stable version and always has three numbers. Raise it
+  after each release. Do not change the APK names: the update check (`Versions.java`) reads them.
+- Add user-visible changes to `CHANGELOG.md` and its three translations. The update dialog shows them.
+- Builds use the same signing key as Hyper eSIM, from the `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`
+  secrets. Never commit signing material or print it.
 - A successful build does not show that the hooks work. That needs a HyperOS device; say clearly when
   a change has not been tested on one.
-- When updating dependencies, use the latest stable versions, and Java LTS releases.
-
-## Planned: Miuix migration
-
-The UI is to move to Miuix, as in Hyper eSIM. It has not started: the current UI uses Android Views.
-Do not start it as part of another task.
-
-- Miuix is a Kotlin / Compose library, which `build.sh` cannot build. The migration needs a Gradle build
-  first, including the package name replacement, signing, `META-INF/xposed` and CI.
-- Use Hyper eSIM (`Lucas04-nhr/Hyper-eSIM`) as the reference for the build setup, the shared UI code
-  (`probe/ui`) and the UI conventions in its `AGENTS.md`. Its code is under GPL-3.0 and partly comes from
-  other projects: keep the notices of copied files and add them to `NOTICE`.
-- After the migration:
-  - Every page is written in Compose with Miuix components. Do not add Material 3.
-  - Page state lives in model classes, not in the composables.
-  - Use the system `Toast` for messages, and pull-to-refresh instead of refresh buttons.
-  - Status colors follow SukiSU: green for working, red for not working.
-- Keep UI code out of `Hook.java`, which runs inside system processes, and keep the preference keys so
-  that users do not lose their settings.
+- When updating dependencies, use the latest stable versions, and Java LTS releases. Miuix is a beta
+  version, the same as in Hyper eSIM.
 
 ## Licensing
 
@@ -76,7 +69,8 @@ Do not start it as part of another task.
   describe the whole project as AGPL-3.0, and do not add license headers to upstream files.
 - New source files of this fork start with `SPDX-License-Identifier: AGPL-3.0-or-later` and
   `Copyright (C) 2026 Lucas04-nhr`.
-- List bundled third-party code in `NOTICE`.
+- Files copied from Hyper eSIM keep their headers (GPL-3.0-or-later and others). List bundled third-party
+  code in `NOTICE`.
 
 ## Git
 
@@ -89,5 +83,5 @@ Do not start it as part of another task.
 ## Writing style
 
 - Reply to the user in the language they use (usually Chinese).
-- Code comments, commit messages and this file are in English. The README and the UI are in Chinese.
+- Code comments, commit messages and this file are in English. The README is in Chinese.
 - No emoji in code, comments, docs or commit messages.

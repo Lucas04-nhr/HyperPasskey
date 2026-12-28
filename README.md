@@ -1,34 +1,36 @@
-# HyperNative
+# Hyper Passkey
+
+本项目是 [freefrank/hypernative](https://github.com/freefrank/hypernative) 的 fork，已独立维护，不再自动同步上游。
 
 LSPosed / Xposed 模块，让国行 HyperOS 恢复 Android 原生行为：
 
 - **原生文件选择器**：`ACTION_OPEN_DOCUMENT` 不再被系统改道到小米文件管理，直接使用 Android DocumentsUI。
   小米文件管理本身可以正常安装和使用。
-- **第三方 passkey / 密码管理器**（可替代 [HyperPasskey](https://github.com/howard20181)）：
+- **第三方 passkey / 密码管理器**（可替代 [howard20181 的 HyperPasskey](https://github.com/howard20181)）：
   - 设置的“密码和账号”中列出全部提供方（Bitwarden、Firefox、Google…），可设为首选并打开其设置；
   - 阻止手机管家把默认自动填充 / passkey 提供方重置为小米密码管理；
   - 凭据选择框使用 Google Play 服务的界面；
   - 跨设备（扫码 / hybrid）passkey 使用 Google 服务，而不是小米密码管理；
   - 扫一扫不再拦截 FIDO 二维码。
 - **“密码和账号”入口**：HyperOS 设置里保留了 AOSP 的“密码、通行密钥和账号”页面，但没有任何入口。
-  长按 HyperNative 图标可直接进入“密码和账号”；模块界面里也可以把它作为独立快捷方式添加到桌面。
+  长按 Hyper Passkey 图标可直接进入“密码和账号”；模块界面里也可以把它作为独立快捷方式添加到桌面。
   （HyperOS 桌面不能正确处理一个应用的多个启动入口，所以这里用快捷方式，而不是第二个桌面图标。）
 
-每一项都可以在模块界面里单独开关。
+每一项都可以在模块界面里单独开关。界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix)，支持简体中文、繁体中文、日文和英文。
 
 ## 兼容性
 
-在以下环境测试：HyperOS OS4.0.16.0.XBMCNXM（Android 17，平板）、Vector（LSPosed 分支）v2.2 + NeoZygisk、KernelSU。
+上游版本在以下环境测试过（2.0.0 的新界面和更新功能尚未在真机上验证）：HyperOS OS4.0.16.0.XBMCNXM（Android 17，平板）、Vector（LSPosed 分支）v2.2 + NeoZygisk、KernelSU。
 
 模块使用 [libxposed](https://github.com/libxposed/api) 现代 API（目标版本 102），要求框架支持 API 101 或更高（Vector 2.0+）；不再支持只有旧版 Xposed API 的框架。
 
 ## 安装
 
-已上架 LSPosed 模块仓库（Vector / LSPosed 管理器的“仓库”页可直接搜索安装）：[modules.lsposed.org/module/pro.dotslash.hypernative](https://modules.lsposed.org/module/pro.dotslash.hypernative)（[GitHub](https://github.com/Xposed-Modules-Repo/pro.dotslash.hypernative)）。也可以从本仓库的 [Releases](https://github.com/freefrank/hypernative/releases) 下载 APK。
+从本仓库的 [Releases](https://github.com/Lucas04-nhr/HyperPasskey/releases) 下载 APK。LSPosed 模块仓库中的 `pro.dotslash.hypernative` 是上游版本，与本应用包名不同；请不要同时启用两者。
 
-1. 安装 APK，在 LSPosed 中启用，作用域勾选：**系统框架**、**设置**、**手机管家**、**扫一扫**。
+1. 安装 APK，在 LSPosed 中启用。作用域只能在**系统框架**、**设置**、**手机管家**、**扫一扫**这四项中选择，不能添加其他应用。使用全部功能需要四项都勾选；不需要的项可以取消，对应的功能随之失效。
 2. **重启手机**（文件选择器、凭据选择界面、跨设备 passkey 在 system_server 中生效）。
-3. 如果之前装了 HyperPasskey，请停用它，避免重复 hook。
+3. 如果之前装了 howard20181 的 HyperPasskey，请停用它，避免重复 hook。
 
 Vector CLI（root）：
 
@@ -39,10 +41,17 @@ $C modules enable top.lucas04.hyperpasskey
 ```
 
 模块界面会显示当前的首选 passkey 提供方。这个值（`credential_service_primary`）是隐藏的系统设置项，
-Android 12 起普通应用无权读取；模块在 SettingsProvider 中只对 HyperNative 自己放行这几个键（重启后生效）。
-也可以在 KernelSU / Magisk 中给 HyperNative 授予 root 作为备用。
+Android 12 起普通应用无权读取；模块在 SettingsProvider 中只对本应用放行这几个键（重启后生效）。
+也可以在 KernelSU / Magisk 中给 Hyper Passkey 授予 root 作为备用。
 
-日志：`adb logcat -s HyperNative`
+日志：`adb logcat -s HyperNative`（日志标签沿用上游名称）
+
+## 更新
+
+- 应用内可以检查更新，分为稳定版（GitHub Releases）和 Nightly（每次提交的自动构建）两个通道。
+- **只改动界面的更新不需要重启。** 首页会比较正在运行的系统 Hook 与当前版本是否一致，只有不一致时才提示软重启（需要 Root，也可以直接重启手机）。
+- 从 2.0.0 之前的版本更新时需要重启一次，因为旧版 Hook 不会报告自己的版本。
+- LSPosed 自己的“模块已更新，请重启”通知无法区分改动内容，以本应用首页显示的状态为准。
 
 ## 实现
 
@@ -54,28 +63,38 @@ Android 12 起普通应用无权读取；模块在 SettingsProvider 中只对 Hy
 | 设置 | `DefaultCombinedPreferenceController.getCombinedProviderInfos`、`DefaultCombinedPicker.setDefaultKey`、`CredentialManagerPreferenceController$N.onLeftSideClicked` | 调用期间把 `miui.os.Build.IS_INTERNATIONAL_BUILD` 临时设为 true（Unsafe 写静态字段） |
 | 手机管家 | `Settings.Secure.putString` / `putStringForUser` | 丢弃对 `autofill_service`、`credential_service`、`credential_service_primary` 的写入 |
 | 扫一扫 | `MiFiDoBean.getAppPackageName` | 返回空字符串 |
-| 设置存储（system_server） | `SettingsProvider.call`（`GET_secure`） | 仅对 HyperNative 读取 `credential_service*` / `autofill_service` 时以 system 身份执行（模块界面直接调用 `GET_secure`，绕过 `Settings.Secure` 客户端的隐藏键检查） |
+| 设置存储（system_server） | `SettingsProvider.call`（`GET_secure`） | 仅对本应用读取 `credential_service*` / `autofill_service` 时以 system 身份执行（模块界面直接调用 `GET_secure`，绕过 `Settings.Secure` 客户端的隐藏键检查） |
 
 配置通过 libxposed 的 remote preferences 共享给被 hook 的进程。模块未启用时界面中的开关不可用。
 
 模块入口、API 版本和作用域在 `META-INF/xposed/` 中声明。设置存储运行在 system_server 中，由“系统框架”（`system`）作用域覆盖。
 
+Hook 的代码、使用到的类和 `META-INF/xposed/` 会在构建时算出一个 SHA-256 指纹，写入 `Hook.java`。应用通过 SettingsProvider 读取 system_server 中的指纹并与自己的比较，以此判断是否需要重启。
+
 ## 构建
 
-与 [qsbenter](https://github.com/freefrank/qsbenter) 相同：无 Gradle，`javac` + D8 + pyaxml，可在 Termux / proot 中本机构建。
+需要 JDK 21、Android SDK 37.2 和 Gradle 9.9.2（仓库不含 Gradle Wrapper）：
 
 ```sh
-./build.sh        # 输出 out/hypernative.apk
+gradle :app:testDebugUnitTest :app:assembleRelease   # 输出 app/build/outputs/apk/release/app-release.apk
 ```
 
-依赖路径可用环境变量覆盖（`JAVA_BIN`、`ANDROID_JAR`、`XPOSED_API_JAR`、`XPOSED_SERVICE_JAR`、`XPOSED_INTERFACE_JAR`、`R8_JAR`、`PYTHON`、`AAPT`、`ZIPALIGN`、`APKSIGNER_JAR`、`KEYSTORE`、`KS_PASS`），见 `build.sh` 顶部。
+签名信息从环境变量 `SIGNING_STORE_FILE`、`SIGNING_STORE_PASSWORD`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD` 或 `local.properties` 中的 `signing.*` 读取，缺少时使用调试密钥。
 
-资源：`aapt` 只用来生成 `resources.arsc`。所有 XML（Manifest、自适应图标）由 `mkxml.py`（pyaxml）编译，
-它会把 `@type/name` 解析成 `resources.arsc` 里的资源 ID 并写成真正的引用。
-
-图标是 `tools/make_icons.py`（Pillow）生成的自适应图标图层，输出到 `res/drawable-nodpi/`。
+- `src/`、`res/`、`META-INF/xposed/`：来自上游的 Hook、图标和模块信息，构建时把包名替换为 `top.lucas04.hyperpasskey`。
+- `app/`：应用界面、更新功能和四种语言的文字；`ui/`：与 Hyper eSIM 共用的 Miuix 界面代码。
+- 图标由 `tools/make_icons.py`（Pillow）生成，输出到 `res/drawable-nodpi/`。
 
 ## CI / Release
 
-`.github/workflows/build.yml`：push / PR 构建并上传 artifact；推送 `v*` tag 时创建 Release。
-签名密钥来自仓库 Secrets `KEYSTORE_BASE64` 与 `KEYSTORE_PASSWORD`（别名 `key`）。
+所有构建都由 [nightly.yml](.github/workflows/nightly.yml) 完成：
+
+- 每次推送和每天定时构建 Nightly，作为 workflow artifact 上传；已构建过的提交会跳过。
+- 推送与 `app/build.gradle.kts` 中 `versionName` 一致的三段式标签（如 `v2.0.0`）时，构建稳定版并创建 Release，说明取自 [CHANGELOG.md](CHANGELOG.md)。
+- 发布后请提高 `versionName`，否则后续 Nightly 会报错停止。
+
+文件名为 `HyperPasskey-v<版本>-nightly.<构建号>.apk` 或 `HyperPasskey-v<版本>-stable.<构建号>.apk`。签名密钥来自仓库 Secrets `KEYSTORE_BASE64` 与 `KEYSTORE_PASSWORD`；`SERVERCHAN_SENDKEY` 可选，用于推送构建结果。
+
+## 许可
+
+上游项目没有许可证，其代码的权利仍属于原作者。本 fork 的改动使用 AGPL-3.0-or-later，取自其他项目的文件保留各自的许可证，详见 [NOTICE](NOTICE)。

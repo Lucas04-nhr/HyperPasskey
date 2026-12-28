@@ -15,8 +15,35 @@ The changes and additions made in this fork are licensed under the GNU Affero
 General Public License, version 3 or (at your option) any later version. The
 full text is in LICENSE.
 
-Third-party components
-----------------------
+Some of the added files are taken from other projects and keep their own license.
+Files copied from Hyper eSIM are licensed under GPL-3.0-or-later. Each file
+states its license in its header, and the projects are listed below.
+
+Third-party source code
+-----------------------
+- Hyper eSIM, Copyright (C) 2026 Lucas04-nhr, GPL-3.0-or-later. The files in ui/
+  and parts of app/, .github/ and the Gradle setup.
+  https://github.com/Lucas04-nhr/Hyper-eSIM
+- HyperOS4-ESTKme-eSIM-LPA, Copyright 2026 jabe1122, Apache-2.0. Hyper eSIM is
+  based on it; files that contain its code say so in their header and have been
+  modified. https://github.com/jabe1122/HyperOS4-ESTKme-eSIM-LPA
+- InstallerX Revived, Copyright (C) 2025-2026 InstallerX Revived contributors,
+  GPL-3.0-only. Files in ui/src/main/java/io/github/local/esimh4ui/installerx.
+  https://github.com/wxxsfxyzm/InstallerX-Revived
+  Some of these files contain code from KernelSU, Copyright (C) KernelSU
+  contributors. https://github.com/tiann/KernelSU
+- Miuix, Copyright 2026 compose-miuix-ui contributors, Apache-2.0.
+  BgEffect.kt and files in ui/src/main/java/io/github/local/esimh4ui/liquid.
+  https://github.com/compose-miuix-ui/miuix
+- AndroidLiquidGlass by Kyant0, Apache-2.0. The files in
+  ui/src/main/java/io/github/local/esimh4ui/liquid are adapted from it.
+  https://github.com/Kyant0/AndroidLiquidGlass
+
+The full texts of these licenses are in LICENSE-GPL (GPL-3.0) and
+LICENSE-APACHE (Apache-2.0).
+
+Libraries
+---------
 The APK bundles io.github.libxposed:service and io.github.libxposed:interface
-(https://github.com/libxposed/service), licensed under the Apache License,
-Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+(https://github.com/libxposed/service), Miuix, AndroidX and other libraries. The
+app lists them with their licenses under About > Open source licenses.
