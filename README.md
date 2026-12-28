@@ -83,7 +83,7 @@ Hook 的代码、使用到的类和 `META-INF/xposed/` 会在构建时算出一�
 
 ## 构建
 
-需要 JDK 21、Android SDK 37.2 和 Gradle 9.9.2（仓库不含 Gradle Wrapper）：
+需要 JDK 21、Android SDK 37.2 和 Gradle 9.9.4（仓库不含 Gradle Wrapper）：
 
 ```sh
 gradle :app:testDebugUnitTest :app:assembleRelease   # 输出 app/build/outputs/apk/release/app-release.apk

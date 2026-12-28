@@ -81,8 +81,8 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
   secrets. Never commit signing material or print it.
 - A successful build does not show that the hooks work. That needs a HyperOS device; say clearly when
   a change has not been tested on one.
-- When updating dependencies, use the latest stable versions, and Java LTS releases. Miuix is a beta
-  version, the same as in Hyper eSIM.
+- When updating dependencies, use the latest stable versions, and Java LTS releases. Miuix is a release
+  candidate, the same as in Hyper eSIM.
 
 ## Licensing
 
