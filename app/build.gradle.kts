@@ -81,7 +81,7 @@ android {
         // not stable is a nightly of this version (2.0.0-stable < 2.0.1-nightly < 2.0.1-stable).
         // Always three numbers: upstream tags have two (v1.6).
         // CI sets RELEASE_BUILD for version tags.
-        versionName = "2.0.0"
+        versionName = "2.0.1"
         val stable = providers.environmentVariable("RELEASE_BUILD").orNull == "true"
         versionNameSuffix = if (stable) "-stable" else "-nightly"
     }

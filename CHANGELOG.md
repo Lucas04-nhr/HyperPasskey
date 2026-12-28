@@ -2,6 +2,10 @@
 
 The release workflow publishes the section of the tagged version as the release notes.
 
+## 2.0.1
+
+- On the About page, Open source licenses now comes before Legal and privacy.
+
 ## 2.0.0
 
 - The app is now called Hyper Passkey and has a new interface built with Miuix, with a floating bottom bar, dynamic colors and dark mode.
