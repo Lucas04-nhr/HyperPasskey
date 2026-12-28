@@ -27,6 +27,12 @@ public class VersionsTest {
     }
 
     @Test
+    public void readsTheBuildNumberOfArchives() {
+        assertEquals(1002L, Versions.parseBuild("HyperPasskey-v2.0.0-nightly.1002.zip").code);
+        assertNull(Versions.parseBuild("HyperPasskey-mapping-v2.0.0-nightly.1002.zip"));
+    }
+
+    @Test
     public void nightliesComeBeforeTheirStableVersion() {
         String[] ascending = {"1.1.0-nightly", "1.1.0-stable", "1.2.0-nightly", "1.2.0-stable"};
         for (int i = 0; i < ascending.length; i++) {

@@ -46,7 +46,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Offers an update. [download] starts it and returns its progress, which the dialog then shows, or
+ * Offers an update. [installs] tells whether the installer opens after the download. [download] starts it and returns its progress, which the dialog then shows, or
  * null when it could not start. Closing the dialog keeps the download running.
  */
 fun show(
@@ -54,6 +54,7 @@ fun show(
     title: String,
     details: String,
     changelog: List<Changelog.Section>,
+    installs: Boolean,
     download: Supplier<UpdateProgress?>,
 ) {
     if (activity.isFinishing || activity.isDestroyed) return
@@ -64,7 +65,7 @@ fun show(
             Toast.makeText(activity, R.string.snack_open_link_failed, Toast.LENGTH_SHORT).show()
         }
     }
-    val actionLabel = if (UpdateChecker.autoInstall(activity)) R.string.update_install else R.string.update_download
+    val actionLabel = if (installs) R.string.update_install else R.string.update_download
     val label = activity.getString(R.string.update_details, "GitHub")
     val parent = activity.window.decorView as ViewGroup
     val view = ComposeView(activity)

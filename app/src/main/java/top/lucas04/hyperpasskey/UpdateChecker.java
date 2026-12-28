@@ -56,6 +56,14 @@ public final class UpdateChecker {
         context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putBoolean("auto_install", enabled).apply();
     }
 
+    /**
+     * Whether the app downloads this file itself, checks it and opens the installer. Always the case
+     * for a nightly, because the system cannot install the zip that contains it.
+     */
+    static boolean installs(Context context, String fileName) {
+        return autoInstall(context) || UpdateArchive.isArchive(fileName);
+    }
+
     private static final AtomicBoolean STARTED = new AtomicBoolean();
 
     public static void checkOnLaunch(Activity activity) {
@@ -87,7 +95,7 @@ public final class UpdateChecker {
                         if (!context.isFinishing() && !context.isDestroyed()
                                 && (!silent || checkAtStartup(app)) && isNightly(app) == nightly) {
                             UpdatePrompt.show(context, app.getString(R.string.update_available, update.version),
-                                    update.details, changelog, () -> download(context, update));
+                                    update.details, changelog, installs(app, update.name), () -> download(context, update));
                         }
                     });
                 }
@@ -190,12 +198,12 @@ public final class UpdateChecker {
     /** Starts the download and returns its progress, or null when it could not start; a message says why. */
     private static UpdateProgress download(Activity activity, Download update) {
         Context app = activity.getApplicationContext();
-        if (autoInstall(app) && !app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
+        if (installs(app, update.name) && !app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
             activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4101);
             toast(app, app.getString(R.string.update_notification_required));
             return null;
         }
-        if (!autoInstall(app)) {
+        if (!installs(app, update.name)) {
             try {
                 android.app.DownloadManager manager = app.getSystemService(android.app.DownloadManager.class);
                 if (manager == null) throw new IOException("Download Manager unavailable");
@@ -269,8 +277,10 @@ public final class UpdateChecker {
             Versions.Build newestBuild = null;
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.getJSONObject(i);
-                Versions.Build build = Versions.parseBuild(item.getString("name"));
-                if (build == null || item.optBoolean("expired")) continue;
+                String name = item.getString("name");
+                Versions.Build build = Versions.parseBuild(name);
+                // nightly.link cannot serve the bare APKs that the first nightlies uploaded
+                if (build == null || !UpdateArchive.isArchive(name) || item.optBoolean("expired")) continue;
                 if (newestBuild == null || build.code > newestBuild.code) {
                     newest = item;
                     newestBuild = build;
@@ -299,7 +309,7 @@ public final class UpdateChecker {
             JSONObject asset = assets.getJSONObject(i);
             String name = asset.getString("name");
             String url = asset.getString("browser_download_url");
-            if (Versions.parseBuild(name) != null) {
+            if (Versions.parseBuild(name) != null && !UpdateArchive.isArchive(name)) {
                 Download update = new Download(name, url);
                 update.sha256 = asset.optString("digest", "");
                 return update;

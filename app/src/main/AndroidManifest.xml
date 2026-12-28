@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Based on AndroidManifest.xml of HyperNative by freefrank, which has no license. -->
-<!-- Modified by Lucas04-nhr, 2026. Changes licensed under AGPL-3.0-or-later. -->
+<!-- Modified by Lucas04-nhr, 2026. Changes licensed under GPL-3.0-or-later. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -50,6 +50,12 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity="top.lucas04.hyperpasskey.passwords"/>
+        <activity
+            android:name="top.lucas04.hyperpasskey.SystemStatusActivity"
+            android:exported="false"/>
+        <activity
+            android:name="top.lucas04.hyperpasskey.TroubleshootActivity"
+            android:exported="false"/>
         <service
             android:name="top.lucas04.hyperpasskey.UpdateDownloadService"
             android:exported="false"

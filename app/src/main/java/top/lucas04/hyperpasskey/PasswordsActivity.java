@@ -1,5 +1,5 @@
 // Based on PasswordsActivity.java of HyperNative by freefrank (https://github.com/freefrank/hypernative), which has no license.
-// Modified by Lucas04-nhr, 2026. Changes licensed under AGPL-3.0-or-later.
+// Modified by Lucas04-nhr, 2026. Changes licensed under GPL-3.0-or-later.
 
 package top.lucas04.hyperpasskey;
 

@@ -11,9 +11,9 @@ author and is not covered by the LICENSE file in this repository.
 Modifications and additions
 ---------------------------
 Copyright (C) 2026 Lucas04-nhr
-The changes and additions made in this fork are licensed under the GNU Affero
-General Public License, version 3 or (at your option) any later version. The
-full text is in LICENSE.
+The changes and additions made in this fork are licensed under the GNU General
+Public License, version 3 or (at your option) any later version. The full text
+is in LICENSE.
 
 Some of the added files are taken from other projects and keep their own license.
 Files copied from Hyper eSIM are licensed under GPL-3.0-or-later. Each file
@@ -39,8 +39,8 @@ Third-party source code
   ui/src/main/java/io/github/local/esimh4ui/liquid are adapted from it.
   https://github.com/Kyant0/AndroidLiquidGlass
 
-The full texts of these licenses are in LICENSE-GPL (GPL-3.0) and
-LICENSE-APACHE (Apache-2.0).
+The full texts of these licenses are in LICENSE (GPL-3.0) and LICENSE-APACHE
+(Apache-2.0).
 
 Libraries
 ---------

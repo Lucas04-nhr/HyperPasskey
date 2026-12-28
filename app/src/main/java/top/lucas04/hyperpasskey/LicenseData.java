@@ -40,7 +40,7 @@ final class LicenseData {
     Entry project;
     /** The upstream project. It has no license, see NOTICE. */
     Entry original;
-    /** Projects whose source code was adapted, see NOTICE. */
+    /** Third-party projects whose source code was adapted. NOTICE, shown under this project, has all of them. */
     final List<Entry> sources = new ArrayList<>();
     final List<Entry> libraries = new ArrayList<>();
 
@@ -55,20 +55,15 @@ final class LicenseData {
         }
 
         String notice = readText(ctx, "NOTICE");
-        String agpl = readText(ctx, "LICENSE");
-        String gpl = readText(ctx, "LICENSE-GPL");
+        String gpl = readText(ctx, "LICENSE");
         String apache = readText(ctx, "LICENSE-APACHE");
-        data.project = entry(ctx.getString(R.string.app_name), "AGPL-3.0-or-later (changes in this fork)",
+        data.project = entry(ctx.getString(R.string.app_name), "GPL-3.0-or-later (changes in this fork)",
                 "Copyright (C) 2026 Lucas04-nhr", "https://github.com/" + AboutInfo.PROJECT_REPO);
-        if (notice != null && agpl != null && gpl != null && apache != null) {
-            data.project.text = String.join("\n\n", notice, agpl, gpl, apache);
+        if (notice != null && gpl != null && apache != null) {
+            data.project.text = String.join("\n\n", notice, gpl, apache);
         }
         data.original = entry("HyperNative", ctx.getString(R.string.licenses_none),
                 "Copyright (C) 2026 freefrank", "https://github.com/freefrank/hypernative");
-        data.sources.add(entry("Hyper eSIM", "GPL-3.0-or-later",
-                "Copyright (C) 2026 Lucas04-nhr", "https://github.com/Lucas04-nhr/Hyper-eSIM"));
-        data.sources.add(entry("HyperOS4-ESTKme-eSIM-LPA", "Apache-2.0",
-                "Copyright 2026 jabe1122", "https://github.com/jabe1122/HyperOS4-ESTKme-eSIM-LPA"));
         data.sources.add(entry("InstallerX Revived", "GPL-3.0-only",
                 "Copyright (C) 2025-2026 InstallerX Revived contributors",
                 "https://github.com/wxxsfxyzm/InstallerX-Revived"));

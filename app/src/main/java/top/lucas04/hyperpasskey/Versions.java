@@ -18,11 +18,11 @@ final class Versions {
             Pattern.compile("^[vV]?(\\d+(?:\\.\\d+)*)(-nightly|-stable)?(?:\\+[A-Za-z0-9.-]+)?$");
     /** Release tags of the form "601-v0.6.1", with the version code in front. */
     private static final Pattern CODED_TAG = Pattern.compile("^(\\d+)-[vV]?(\\d+(?:\\.\\d+)*)$");
-    /** The APK that CI uploads: version name, then build number. */
+    /** The APK of a release, or the zip that CI uploads with it: version name, then build number. */
     private static final Pattern BUILD =
-            Pattern.compile("^HyperPasskey-v(.+-(?:nightly|stable))\\.(\\d{1,7})\\.apk$");
+            Pattern.compile("^HyperPasskey-v(.+-(?:nightly|stable))\\.(\\d{1,7})\\.(?:apk|zip)$");
 
-    /** A nightly or stable APK file; the build number in its name is its version code. */
+    /** A nightly or stable build; the build number in its name is its version code. */
     static final class Build {
         final String version;
         final long code;

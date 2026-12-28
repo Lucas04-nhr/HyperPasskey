@@ -3,8 +3,9 @@
 
 name: Nightly Build
 
-# Builds the signed, R8-minified release APK and uploads it as a workflow artifact, together with the R8
-# mapping file that decodes its stack traces. The run summary lists their SHA-256 checksums.
+# Builds the signed, R8-minified release APK and uploads it in a zip as a workflow artifact, together with
+# the R8 mapping file that decodes its stack traces. The app downloads nightlies through nightly.link,
+# which only supports zip artifacts. The run summary lists their SHA-256 checksums.
 #
 # - The scheduled run (main, once a day) and pushes build new commits only.
 #   They skip a commit that a nightly APK artifact was already built from, on any branch, until that
@@ -104,7 +105,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '
             .artifacts[]
             | select(.name | startswith(env.APK_PREFIX))
-            | (.name | capture("-(?<kind>nightly|nightly-debug)\\.(?<number>[0-9]{1,7})\\.apk$")) as $build
+            | (.name | capture("-(?<kind>nightly|nightly-debug)\\.(?<number>[0-9]{1,7})\\.(apk|zip)$")) as $build
             | [$build.kind, $build.number, .expired, .workflow_run.head_sha] | @tsv' > "$list"
 
           # The summary lists the commits since the newest nightly in this branch's history
@@ -266,10 +267,14 @@ jobs:
         run: |
           dist="$RUNNER_TEMP/dist"
           mkdir -p "$dist"
-          # The app's update check reads this name, see Versions.java
+          # The app's update check reads these names, see Versions.java and UpdateArchive.java
           apk="$dist/${APK_PREFIX}${NAME#v}.apk"
           cp "app/build/outputs/apk/$BUILD_TYPE/app-$BUILD_TYPE.apk" "$apk"
-          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          # nightly.link refuses artifacts that are not zip files. The app checks the APK with the checksum inside.
+          (cd "$dist" && sha256sum "$(basename "$apk")" > "$apk.sha256")
+          archive="${apk%.apk}.zip"
+          zip -jq "$archive" "$apk" "$apk.sha256"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
           # R8 mapping file, to decode stack traces (retrace) from a release build
           if [ "$BUILD_TYPE" = "release" ]; then
@@ -283,7 +288,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           archive: false
-          path: ${{ steps.package.outputs.apk }}
+          path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
 
       - name: Upload R8 mapping
@@ -300,8 +305,8 @@ jobs:
           NAME: ${{ steps.build.outputs.name }}
           CERT: ${{ steps.build.outputs.cert }}
           PREVIOUS: ${{ needs.prepare.outputs.previous }}
-          APK: ${{ steps.package.outputs.apk }}
-          APK_URL: ${{ steps.upload-apk.outputs.artifact-url }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          ARCHIVE_URL: ${{ steps.upload-apk.outputs.artifact-url }}
           MAPPING: ${{ steps.package.outputs.mapping }}
           MAPPING_URL: ${{ steps.upload-mapping.outputs.artifact-url }}
         run: |
@@ -315,7 +320,7 @@ jobs:
             echo
             echo "| File | Size | SHA-256 |"
             echo "| --- | --- | --- |"
-            row "$APK" "$APK_URL"
+            row "$ARCHIVE" "$ARCHIVE_URL"
             if [ -n "$MAPPING" ]; then
               row "$MAPPING" "$MAPPING_URL"
               echo
@@ -386,14 +391,16 @@ jobs:
           NUMBER: ${{ needs.prepare.outputs.number }}
         run: |
           mkdir release
-          # The artifacts are single files, uploaded without an extra zip, so save them as they are
+          # The artifact is the zip that was uploaded, without another zip around it. The release gets the APK.
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '
             .artifacts[]
-            | select(.name | startswith(env.APK_PREFIX) and endswith("-stable.\(env.NUMBER).apk"))
+            | select(.name | startswith(env.APK_PREFIX) and endswith("-stable.\(env.NUMBER).zip"))
             | [.id, .digest, .name] | @tsv' | sort -n |
           while IFS=$'\t' read -r id digest name; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "release/$name"
-            echo "${digest#sha256:}  release/$name" | sha256sum --check
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name"
+            echo "${digest#sha256:}  $name" | sha256sum --check
+            unzip -q "$name" -d release
+            (cd release && sha256sum --check "${name%.zip}.apk.sha256" && rm "${name%.zip}.apk.sha256")
           done
           file="release/$APK_PREFIX${GITHUB_REF_NAME#v}-stable.$NUMBER.apk"
           [ -s "$file" ] || { echo "::error title=Release file missing::$file"; exit 1; }

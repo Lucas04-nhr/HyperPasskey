@@ -196,8 +196,14 @@ public final class UpdateDownloadService extends Service {
             for (int i = 0; i < expected.length; i++) expected[i] = (byte) Integer.parseInt(hash.substring(7 + i * 2, 9 + i * 2), 16);
             if (!MessageDigest.isEqual(expected, digest.digest())) throw new IOException("Update SHA-256 mismatch; installation blocked");
             awaitResume();
-            completed = new File(directory, partial.getName() + "-" + name);
-            if (!partial.renameTo(completed)) throw new IOException("Could not finish update download");
+            if (UpdateArchive.isArchive(name)) {
+                File apk = new File(directory, partial.getName() + "-" + UpdateArchive.apkName(name));
+                UpdateArchive.extractApk(partial, name, apk);
+                completed = apk;
+            } else {
+                completed = new File(directory, partial.getName() + "-" + name);
+                if (!partial.renameTo(completed)) throw new IOException("Could not finish update download");
+            }
         } catch (Exception e) {
             failure = e;
         } finally {
@@ -224,7 +230,7 @@ public final class UpdateDownloadService extends Service {
                         .setSmallIcon(android.R.drawable.stat_notify_error).setContentTitle(getString(R.string.app_name))
                         .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setAutoCancel(true).build());
             } else if (file != null) {
-                if (UpdateChecker.autoInstall(this)) {
+                if (UpdateChecker.installs(this, name)) {
                     Intent install = UpdateChecker.installIntent(this, file);
                     // A user-tapped notification can open the installer even when background launches are restricted.
                     notifications.notify(ID, new Notification.Builder(this, CHANNEL)

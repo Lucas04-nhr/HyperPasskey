@@ -40,15 +40,19 @@ $C scope set top.lucas04.hyperpasskey system/0 com.android.settings/0 com.miui.s
 $C modules enable top.lucas04.hyperpasskey
 ```
 
-模块界面会显示当前的首选 passkey 提供方。这个值（`credential_service_primary`）是隐藏的系统设置项，
+模块的“设置 > 状态”会显示当前的首选 passkey 提供方。这个值（`credential_service_primary`）是隐藏的系统设置项，
 Android 12 起普通应用无权读取；模块在 SettingsProvider 中只对本应用放行这几个键（重启后生效）。
 也可以在 KernelSU / Magisk 中给 Hyper Passkey 授予 root 作为备用。
 
-日志：`adb logcat -s HyperNative`（日志标签沿用上游名称）
+### 故障排查与日志
+
+- 连续点按首页状态卡片 7 次，打开故障排查页面。它逐项检查模块、作用域、系统 Hook、Google Play 服务和提供方，并提示下一步。各进程的 Hook 安装结果读自系统日志，需要 Root。
+- 在故障排查页面导出日志，或在“关于”页连续点按应用图标 7 次。压缩包保存在“下载”文件夹，包含本模块的日志，以及机型、系统版本、模块作用域、开关和当前提供方。没有 Root 时不含模块日志。
+- 也可以使用 `adb logcat -s HyperNative`（日志标签沿用上游名称）。
 
 ## 更新
 
-- 应用内可以检查更新，分为稳定版（GitHub Releases）和 Nightly（每次提交的自动构建）两个通道。
+- 应用内可以检查更新，分为稳定版（GitHub Releases）和 Nightly（每次提交的自动构建）两个通道。Nightly 通过 [nightly.link](https://nightly.link) 下载，它只支持 zip，因此应用会先校验 zip，再解出并校验其中的 APK，最后打开系统安装程序。
 - **只改动界面的更新不需要重启。** 首页会比较正在运行的系统 Hook 与当前版本是否一致，只有不一致时才提示软重启（需要 Root，也可以直接重启手机）。
 - 从 2.0.0 之前的版本更新时需要重启一次，因为旧版 Hook 不会报告自己的版本。
 - LSPosed 自己的“模块已更新，请重启”通知无法区分改动内容，以本应用首页显示的状态为准。
@@ -89,12 +93,12 @@ gradle :app:testDebugUnitTest :app:assembleRelease   # 输出 app/build/outputs/
 
 所有构建都由 [nightly.yml](.github/workflows/nightly.yml) 完成：
 
-- 每次推送和每天定时构建 Nightly，作为 workflow artifact 上传；已构建过的提交会跳过。
+- 每次推送和每天定时构建 Nightly，作为 workflow artifact 上传（zip 内含 APK 及其 SHA-256）；已构建过的提交会跳过。
 - 推送与 `app/build.gradle.kts` 中 `versionName` 一致的三段式标签（如 `v2.0.0`）时，构建稳定版并创建 Release，说明取自 [CHANGELOG.md](CHANGELOG.md)。
 - 发布后请提高 `versionName`，否则后续 Nightly 会报错停止。
 
-文件名为 `HyperPasskey-v<版本>-nightly.<构建号>.apk` 或 `HyperPasskey-v<版本>-stable.<构建号>.apk`。签名密钥来自仓库 Secrets `KEYSTORE_BASE64` 与 `KEYSTORE_PASSWORD`；`SERVERCHAN_SENDKEY` 可选，用于推送构建结果。
+APK 名为 `HyperPasskey-v<版本>-nightly.<构建号>.apk` 或 `HyperPasskey-v<版本>-stable.<构建号>.apk`，artifact 与其同名，扩展名为 `.zip`；Release 直接提供 APK。签名密钥来自仓库 Secrets `KEYSTORE_BASE64` 与 `KEYSTORE_PASSWORD`；`SERVERCHAN_SENDKEY` 可选，用于推送构建结果。
 
 ## 许可
 
-上游项目没有许可证，其代码的权利仍属于原作者。本 fork 的改动使用 AGPL-3.0-or-later，取自其他项目的文件保留各自的许可证，详见 [NOTICE](NOTICE)。
+上游项目没有许可证，其代码的权利仍属于原作者。本 fork 的改动使用 GPL-3.0-or-later，取自其他项目的文件保留各自的许可证，详见 [NOTICE](NOTICE)。

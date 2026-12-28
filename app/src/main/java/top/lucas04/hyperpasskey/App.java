@@ -1,16 +1,20 @@
 // Based on App.java of HyperNative by freefrank (https://github.com/freefrank/hypernative), which has no license.
-// Modified by Lucas04-nhr, 2026. Changes licensed under AGPL-3.0-or-later.
+// Modified by Lucas04-nhr, 2026. Changes licensed under GPL-3.0-or-later.
 
 package top.lucas04.hyperpasskey;
 
 import android.app.Application;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.util.Log;
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
 
 /** Holds the connection to the Xposed framework, which exists only while the module is enabled. */
 public final class App extends Application implements XposedServiceHelper.OnServiceListener {
+    /** The framework connects shortly after the process starts. Wait before calling the module inactive. */
+    private static final long CONNECT_TIMEOUT_MS = 800;
+    private final long created = SystemClock.uptimeMillis();
     private XposedService service;
     private SharedPreferences prefs;
     private Runnable listener;
@@ -24,6 +28,13 @@ public final class App extends Application implements XposedServiceHelper.OnServ
     /** Null while the framework is not connected. */
     synchronized XposedService service() {
         return service;
+    }
+
+    /** The same, but gives the framework time to connect after the process has started. */
+    XposedService awaitService() {
+        long deadline = created + CONNECT_TIMEOUT_MS;
+        while (service() == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50);
+        return service();
     }
 
     /** Preferences shared with the hooks, or null while the framework is not connected. */

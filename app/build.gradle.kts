@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Lucas04-nhr
 
 import hookprint.UpstreamSources
@@ -59,7 +59,7 @@ androidComponents {
     onVariants { variant ->
         val copyTexts = tasks.register<CopyLicenseTexts>("copy${variant.name.replaceFirstChar { it.uppercase() }}LicenseTexts") {
             val repository = rootProject.layout.projectDirectory
-            texts.from(listOf("LICENSE", "LICENSE-GPL", "LICENSE-APACHE", "NOTICE").map { repository.file(it) })
+            texts.from(listOf("LICENSE", "LICENSE-APACHE", "NOTICE").map { repository.file(it) })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyTexts, CopyLicenseTexts::outputDir)
     }

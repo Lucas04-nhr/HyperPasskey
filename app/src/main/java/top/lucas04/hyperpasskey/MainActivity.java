@@ -1,5 +1,5 @@
 // Based on MainActivity.java of HyperNative by freefrank (https://github.com/freefrank/hypernative), which has no license.
-// Modified by Lucas04-nhr, 2026. Changes licensed under AGPL-3.0-or-later.
+// Modified by Lucas04-nhr, 2026. Changes licensed under GPL-3.0-or-later.
 
 package top.lucas04.hyperpasskey;
 
@@ -10,7 +10,6 @@ import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.widget.Toast;
 import io.github.local.esimh4ui.ThemedActivity;
 import io.github.local.esimh4ui.UiKit;
@@ -24,8 +23,6 @@ public final class MainActivity extends ThemedActivity {
     static final int PAGE_HOME = 0;
     static final int PAGE_SETTINGS = 1;
     private static final String STATE_PAGE = "page";
-    /** The framework connects shortly after the process starts. Wait before calling the module inactive. */
-    private static final long CONNECT_TIMEOUT_MS = 800;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     /** Run on the UI thread after the next status has been read. */
@@ -40,6 +37,7 @@ public final class MainActivity extends ThemedActivity {
     private App app;
     private MainUiState state;
     private Toast toast;
+    private final HiddenEntryGesture troubleshootGesture = new HiddenEntryGesture();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,7 +45,7 @@ public final class MainActivity extends ThemedActivity {
         app = (App) getApplication();
         LaunchAnimation launchAnimation = LaunchAnimation.install(this);
         refreshDone.add(launchAnimation::markReady);
-        // Reading the status can wait for the user to allow root, so do not keep the splash screen for it
+        // Do not keep the splash screen if the framework or the settings provider is slow to answer
         getWindow().getDecorView().postDelayed(launchAnimation::markReady, 1000);
         state = new MainUiState(savedInstanceState != null
                 ? savedInstanceState.getInt(STATE_PAGE, PAGE_HOME) : PAGE_HOME);
@@ -92,9 +90,7 @@ public final class MainActivity extends ThemedActivity {
         int id = ++refreshId;
         state.setBusy(true);
         worker.execute(() -> {
-            long deadline = SystemClock.uptimeMillis() + CONNECT_TIMEOUT_MS;
-            while (app.service() == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50);
-            ModuleStatus status = ModuleStatus.read(app, this);
+            ModuleStatus status = ModuleStatus.read(app);
             runOnUiThread(() -> {
                 // A newer read is on its way and will run the callbacks
                 if (id != refreshId || isDestroyed()) return;
@@ -123,13 +119,24 @@ public final class MainActivity extends ThemedActivity {
         state.getSwitches().put(key, on);
     }
 
+    /** Seven taps on the status card open the troubleshooting page. */
+    void onStatusTap() {
+        if (troubleshootGesture.tap(this, R.string.troubleshoot_taps_remaining, R.string.troubleshoot_opened)) {
+            startActivity(new Intent(this, TroubleshootActivity.class));
+        }
+    }
+
+    void openSystemStatus() {
+        startActivity(new Intent(this, SystemStatusActivity.class));
+    }
+
     void openPasswords() {
         PasswordsActivity.open(this);
     }
 
     void openPreferredProvider() {
         worker.execute(() -> {
-            ComponentName provider = ModuleStatus.preferredProvider(this);
+            ComponentName provider = SystemInfo.preferredProvider(this);
             Intent launch = provider == null ? null
                     : getPackageManager().getLaunchIntentForPackage(provider.getPackageName());
             runOnUiThread(() -> {

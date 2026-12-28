@@ -37,6 +37,8 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
   app (`HOOK_PRINT_KEY`), which compares it with its own in `ModuleStatus`.
 - Keep UI code out of `Hook.java`, which runs inside system processes. A class that `Hook` uses becomes part
   of the fingerprint, so do not let it use classes that change with the UI.
+- The troubleshooting page reads the hook results from the log (`HookLog.java`). Keep the format of the
+  messages in `Hook.java`: `<process>: <name> hooks=<count>` and `<process>: <name> hook failed`.
 - Keep the preference keys, so that users do not lose their settings.
 
 ## UI
@@ -55,6 +57,8 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
   a stable GitHub Release for a version tag. Nightlies are workflow artifacts, not Releases.
 - `versionName` in `app/build.gradle.kts` is the next stable version and always has three numbers. Raise it
   after each release. Do not change the APK names: the update check (`Versions.java`) reads them.
+- nightly.link only serves zip artifacts, so CI uploads the APK and its SHA-256 in a zip of the same name
+  (`UpdateArchive.java` unpacks it). Releases contain the bare APK.
 - Add user-visible changes to `CHANGELOG.md` and its three translations. The update dialog shows them.
 - Builds use the same signing key as Hyper eSIM, from the `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`
   secrets. Never commit signing material or print it.
@@ -65,9 +69,9 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
 
 ## Licensing
 
-- Upstream has no license. The AGPL-3.0 in `LICENSE` covers only the changes made in this fork. Do not
-  describe the whole project as AGPL-3.0, and do not add license headers to upstream files.
-- New source files of this fork start with `SPDX-License-Identifier: AGPL-3.0-or-later` and
+- Upstream has no license. The GPL-3.0 in `LICENSE` covers only the changes made in this fork. Do not
+  describe the whole project as GPL-3.0, and do not add license headers to upstream files.
+- New source files of this fork start with `SPDX-License-Identifier: GPL-3.0-or-later` and
   `Copyright (C) 2026 Lucas04-nhr`.
 - Files copied from Hyper eSIM keep their headers (GPL-3.0-or-later and others). List bundled third-party
   code in `NOTICE`.

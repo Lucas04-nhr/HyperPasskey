@@ -42,7 +42,6 @@ import io.github.local.esimh4ui.BannerTag
 import io.github.local.esimh4ui.BarItem
 import io.github.local.esimh4ui.MiuixBottomBar
 import io.github.local.esimh4ui.MiuixCard
-import io.github.local.esimh4ui.MiuixInfoLine
 import io.github.local.esimh4ui.MiuixPage
 import io.github.local.esimh4ui.MiuixRowIcon
 import io.github.local.esimh4ui.MiuixStatusCard
@@ -212,31 +211,6 @@ private fun HomePage(activity: MainActivity, state: MainUiState, bottom: Dp) {
                 StatusCard(activity, it)
             }
         }
-        item(key = "systemTitle") { SmallTitle(text = stringResource(R.string.section_system)) }
-        item(key = "system") {
-            MiuixCard {
-                val loading = "…"
-                MiuixInfoLine(
-                    stringResource(R.string.info_hooks),
-                    if (status == null) loading else stringResource(hooksText(status.hooks)),
-                    valueColor = when (status?.hooks) {
-                        null -> null
-                        ModuleStatus.Hooks.CURRENT -> Color(activity.paletteColors().success)
-                        else -> Color(activity.paletteColors().error)
-                    },
-                )
-                MiuixInfoLine(stringResource(R.string.info_passkey), status?.passkeyProvider ?: loading)
-                MiuixInfoLine(stringResource(R.string.info_autofill), status?.autofillProvider ?: loading)
-                MiuixInfoLine(
-                    stringResource(R.string.info_file_manager),
-                    when (status?.fileManagerInstalled) {
-                        null -> loading
-                        true -> stringResource(R.string.installed)
-                        false -> stringResource(R.string.not_installed)
-                    },
-                )
-            }
-        }
         item(key = "passwordsTitle") { SmallTitle(text = stringResource(R.string.section_passwords)) }
         item(key = "passwords") {
             MiuixCard {
@@ -271,25 +245,19 @@ private fun HomePage(activity: MainActivity, state: MainUiState, bottom: Dp) {
     }
 }
 
-@StringRes
-private fun hooksText(hooks: ModuleStatus.Hooks): Int = when (hooks) {
-    ModuleStatus.Hooks.INACTIVE -> R.string.hooks_inactive
-    ModuleStatus.Hooks.CURRENT -> R.string.hooks_current
-    ModuleStatus.Hooks.OUTDATED -> R.string.hooks_outdated
-    ModuleStatus.Hooks.NOT_IN_SCOPE -> R.string.hooks_not_in_scope
-    ModuleStatus.Hooks.NOT_LOADED -> R.string.hooks_not_loaded
-}
-
+/** Seven taps on it open the troubleshooting page. */
 @Composable
 private fun StatusCard(activity: MainActivity, status: ModuleStatus?) {
     val palette = activity.paletteColors()
+    val onClick = { activity.onStatusTap() }
     if (status == null) {
-        MiuixStatusCard(palette, StatusMode.LOADING, stringResource(R.string.status_loading))
+        MiuixStatusCard(palette, StatusMode.LOADING, stringResource(R.string.status_loading), onClick = onClick)
         return
     }
     when (status.hooks) {
         ModuleStatus.Hooks.CURRENT -> MiuixStatusCard(
             palette = palette,
+            onClick = onClick,
             mode = StatusMode.OK,
             title = stringResource(R.string.status_active),
             text = "v" + AboutInfo.versionName(activity),
@@ -297,6 +265,7 @@ private fun StatusCard(activity: MainActivity, status: ModuleStatus?) {
         )
         ModuleStatus.Hooks.INACTIVE -> MiuixStatusCard(
             palette = palette,
+            onClick = onClick,
             mode = StatusMode.ERROR,
             title = stringResource(R.string.status_inactive),
             text = stringResource(R.string.status_inactive_text),
@@ -304,12 +273,14 @@ private fun StatusCard(activity: MainActivity, status: ModuleStatus?) {
         // Restarting would not help here
         ModuleStatus.Hooks.NOT_IN_SCOPE -> MiuixStatusCard(
             palette = palette,
+            onClick = onClick,
             mode = StatusMode.ERROR,
             title = stringResource(R.string.status_not_in_scope),
             text = stringResource(R.string.status_not_in_scope_text),
         )
         else -> MiuixStatusCard(
             palette = palette,
+            onClick = onClick,
             mode = StatusMode.ERROR,
             title = stringResource(R.string.status_restart),
             text = stringResource(
@@ -370,10 +341,10 @@ private fun SettingsPage(
                 onBack = { navigator.pop() },
                 onOpenText = { navigator.push(SettingsRoute(it)) },
             )
-            else -> MiuixPage(
-                title = stringResource(R.string.tab_settings),
+            "features" -> MiuixPage(
+                title = stringResource(R.string.section_features),
                 bottomPadding = bottom,
-                drawBackground = true,
+                onBack = { navigator.pop() },
             ) {
                 item(key = "pickerTitle") { SmallTitle(text = stringResource(R.string.section_picker)) }
                 item(key = "picker") {
@@ -391,6 +362,12 @@ private fun SettingsPage(
                         PrefSwitch(Prefs.SCANNER_FIDO, R.string.sw_scanner_fido, R.string.sw_scanner_fido_summary, R.drawable.ic_link_24)
                     }
                 }
+            }
+            "system" -> MiuixPage(
+                title = stringResource(R.string.section_root),
+                bottomPadding = bottom,
+                onBack = { navigator.pop() },
+            ) {
                 item(key = "applyTitle") { SmallTitle(text = stringResource(R.string.section_apply)) }
                 item(key = "apply") {
                     MiuixCard {
@@ -410,13 +387,21 @@ private fun SettingsPage(
                 }
                 item(key = "updatesTitle") { SmallTitle(text = stringResource(R.string.section_updates)) }
                 item(key = "updates") { UpdateSettings(activity, backdrop) }
-                item(key = "more") {
+            }
+            else -> MiuixPage(
+                title = stringResource(R.string.tab_settings),
+                bottomPadding = bottom,
+            ) {
+                item(key = "categories") {
+                    MiuixCard(modifier = Modifier.padding(top = 8.dp)) {
+                        CategoryRow(R.string.section_features, R.drawable.ic_verified_user_24) { navigator.push(SettingsRoute("features")) }
+                        CategoryRow(R.string.section_root, R.drawable.ic_shield_24) { navigator.push(SettingsRoute("system")) }
+                        CategoryRow(R.string.section_personalize, UiR.drawable.ic_palette_24) { navigator.push(SettingsRoute("personalize")) }
+                        CategoryRow(R.string.row_status, R.drawable.ic_monitor_heart_24) { activity.openSystemStatus() }
+                    }
+                }
+                item(key = "about") {
                     MiuixCard {
-                        ArrowPreference(
-                            title = stringResource(R.string.section_personalize),
-                            startAction = { MiuixRowIcon(UiR.drawable.ic_palette_24) },
-                            onClick = { navigator.push(SettingsRoute("personalize")) },
-                        )
                         ArrowPreference(
                             title = stringResource(R.string.section_about),
                             startAction = { MiuixRowIcon(R.drawable.ic_info_24) },
@@ -434,6 +419,15 @@ private fun SettingsPage(
             }
         }
     }
+}
+
+@Composable
+private fun CategoryRow(@StringRes title: Int, @DrawableRes icon: Int, onClick: () -> Unit) {
+    ArrowPreference(
+        title = stringResource(title),
+        startAction = { MiuixRowIcon(icon) },
+        onClick = onClick,
+    )
 }
 
 @Composable

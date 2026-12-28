@@ -5,6 +5,7 @@
 
 package top.lucas04.hyperpasskey
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 
 import android.content.ActivityNotFoundException
@@ -12,18 +13,24 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,8 +40,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,14 +54,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.local.esimh4ui.ThemeConfig
@@ -70,15 +84,20 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
  * The About page, laid out like the About page of the Miuix example app:
  * the HyperOS background effect behind the app icon, name and version, then cards for the
  * repository, the authors, and the licenses and build. Scrolling fades the header and the effect
- * out and the bar title in.
+ * out and the bar title in. Seven taps on the header export the logs, seven on the copyright line
+ * unlock the texture settings of the background.
  */
 @Composable
 internal fun AboutPage(
@@ -94,6 +113,13 @@ internal fun AboutPage(
     val listState = rememberLazyListState()
     val backdrop = rememberLayerBackdrop()
     val scrollBehavior = MiuixScrollBehavior()
+    val haptic = LocalHapticFeedback.current
+    val logExport = remember(activity) { LogExport(activity) }
+    val texture = remember { TextureSettings() }
+    var showTextureSet by remember { mutableStateOf(false) }
+    var textureUnlocked by remember { mutableStateOf(ThemeConfig.showTexture) }
+    var copyrightTaps by remember { mutableIntStateOf(0) }
+    var lastCopyrightTap by remember { mutableLongStateOf(0L) }
 
     // 0 while the header is fully visible, 1 once it has scrolled away.
     val progress by remember {
@@ -171,6 +197,7 @@ internal fun AboutPage(
                 surface = colors.surface,
                 modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
                 alpha = { 1f - progress },
+                settings = texture,
             ) { _ ->
             LazyColumn(
                 state = listState,
@@ -189,6 +216,7 @@ internal fun AboutPage(
                         versionText = info?.let { "v" + it.versionText() } ?: "",
                         isDark = isDark,
                         progress = { progress },
+                        onClick = { logExport.onHeaderTap() },
                     )
                 }
                 item(key = "checkUpdate") {
@@ -197,6 +225,12 @@ internal fun AboutPage(
                             title = stringResource(R.string.update_check),
                             onClick = { UpdateChecker.check(activity) },
                         )
+                        AnimatedVisibility(visible = textureUnlocked) {
+                            ArrowPreference(
+                                title = stringResource(R.string.texture_set_title),
+                                onClick = { showTextureSet = true },
+                            )
+                        }
                     }
                 }
                 val data = info ?: return@LazyColumn
@@ -241,6 +275,22 @@ internal fun AboutPage(
                                 text = stringResource(R.string.about_copyright, data.years()),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clickable(interactionSource = null, indication = null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                        if (ThemeConfig.showTexture) {
+                                            Toast.makeText(activity, io.github.local.esimh4ui.R.string.theme_texture_no_need, Toast.LENGTH_SHORT).show()
+                                            return@clickable
+                                        }
+                                        val now = SystemClock.elapsedRealtime()
+                                        copyrightTaps = if (now - lastCopyrightTap <= 1500L) copyrightTaps + 1 else 1
+                                        lastCopyrightTap = now
+                                        if (copyrightTaps >= 7) {
+                                            copyrightTaps = 0
+                                            ThemeConfig.setShowTexture(activity, true)
+                                            textureUnlocked = true
+                                            showTextureSet = true
+                                        }
+                                    }
                                     .padding(horizontal = 24.dp, vertical = 8.dp),
                                 color = colors.onSurfaceVariantSummary,
                                 fontSize = 12.sp,
@@ -252,6 +302,74 @@ internal fun AboutPage(
             }
         }
     }
+    }
+    TextureSetSheet(showTextureSet, texture) { showTextureSet = false }
+}
+
+@Composable
+private fun TextureSetSheet(show: Boolean, settings: TextureSettings, onDismiss: () -> Unit) {
+    WindowBottomSheet(
+        show = show,
+        title = stringResource(R.string.texture_set_title),
+        onDismissRequest = onDismiss,
+        insideMargin = DpSize(0.dp, 0.dp),
+    ) {
+        LazyColumn {
+            item {
+                Text(
+                    stringResource(R.string.texture_set_summary),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                WindowDropdownPreference(
+                    title = stringResource(io.github.local.esimh4ui.R.string.theme_miuix_version),
+                    items = listOf("OS2", "OS3"),
+                    selectedIndex = settings.version - 2,
+                    onSelectedIndexChange = { settings.version = it + 2 },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.texture_background),
+                    checked = settings.enabled,
+                    onCheckedChange = { settings.enabled = it },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.texture_animation),
+                    checked = settings.animated,
+                    onCheckedChange = { settings.animated = it },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.texture_full_screen),
+                    checked = settings.fullScreen,
+                    onCheckedChange = { settings.fullScreen = it },
+                )
+                SliderPreference(
+                    title = stringResource(R.string.texture_noise),
+                    value = settings.noise,
+                    valueText = "${(settings.noise * 100).toInt()}%",
+                    valueRange = 0f..2f,
+                    onValueChange = { settings.noise = it },
+                )
+                SliderPreference(
+                    title = stringResource(R.string.texture_brightness),
+                    value = settings.brightness,
+                    valueText = "${(settings.brightness * 100).toInt()}%",
+                    valueRange = -0.5f..0.5f,
+                    onValueChange = { settings.brightness = it },
+                )
+                SliderPreference(
+                    title = stringResource(R.string.texture_saturation),
+                    value = settings.saturation,
+                    valueText = "${(settings.saturation * 100).toInt()}%",
+                    valueRange = 0f..2f,
+                    onValueChange = { settings.saturation = it },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.texture_reset),
+                    onClick = { settings.reset() },
+                )
+                Spacer(Modifier.height(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+            }
+        }
     }
 }
 
@@ -270,7 +388,7 @@ internal fun rememberNameBrush(isDark: Boolean): Brush =
 
 /** App icon, name (with a gradient, like the Miuix example) and version; fades out on scroll. */
 @Composable
-private fun Header(versionText: String, isDark: Boolean, progress: () -> Float) {
+private fun Header(versionText: String, isDark: Boolean, progress: () -> Float, onClick: () -> Unit) {
     val context = LocalContext.current
     // The launcher icon as the system draws it: the layers are images, not a glyph that could be tinted
     val icon = remember {
@@ -283,6 +401,7 @@ private fun Header(versionText: String, isDark: Boolean, progress: () -> Float) 
         }.asImageBitmap()
     }
     val nameBrush = rememberNameBrush(isDark)
+    val tappable = Modifier.clickable(interactionSource = null, indication = null, onClick = onClick)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -295,10 +414,10 @@ private fun Header(versionText: String, isDark: Boolean, progress: () -> Float) 
             },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(112.dp))
+        Image(bitmap = icon, contentDescription = null, modifier = tappable.size(112.dp))
         BasicText(
             text = stringResource(R.string.app_name),
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp),
+            modifier = tappable.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp),
             style = TextStyle(
                 brush = nameBrush,
                 fontSize = 30.sp,
@@ -308,6 +427,7 @@ private fun Header(versionText: String, isDark: Boolean, progress: () -> Float) 
         )
         Text(
             text = versionText,
+            modifier = tappable,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
