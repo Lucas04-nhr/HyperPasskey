@@ -64,12 +64,35 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
 - For tests, seven taps on the first text of the statement in `LegalActivity` open the first-run pages with the
   code and keep the saved agreement.
 
+## Local builds
+
+- Do not build or test locally unless the user explicitly asks for it. This covers every Gradle task,
+  including unit tests. Permission for one build does not cover later ones.
+  Otherwise, stop at the edits, say clearly that the change has not been built or tested, and leave it to CI.
+- Do not download or install a toolchain (JDK, Gradle, Android SDK packages, container images) without asking
+  first, not even into a temporary folder.
+- The build number follows the same rule as CI: the highest `refs/build-number/<number>` on `origin`
+  plus one, the number that CI would take for the next commit. Read it, but never create the ref locally:
+
+  ```sh
+  git ls-remote origin 'refs/build-number/*' | sed 's|.*/||' | sort -n | tail -n 1
+  ```
+
+  Pass the next number in `BUILD_VERSION_CODE`.
+- The version name of a local build always ends in `-debug`, never in `-nightly` or `-stable`.
+  `app/build.gradle.kts` does not do this yet: it adds `-nightly` outside CI too. Before the first
+  local build, make it add `-debug` when `GITHUB_ACTIONS` is not `true`, and let `Versions.java` accept that
+  suffix and treat it like a nightly, because the update check rejects it now. HyperBackport has both changes.
+- Name a copy of the APK `HyperPasskey-v<version>-debug.<number>.apk`, such as
+  `HyperPasskey-v2.0.1-debug.1009.apk`.
+- Sign local builds, debug builds included, with the release key, so that they can replace an installed CI
+  build. Gradle reads it from `signing.*` in `local.properties`, which Git ignores. Without these entries it
+  falls back to the debug key: stop and tell the user instead. Never commit or print signing material.
+
 ## Building and verification
 
 - `gradle :app:testDebugUnitTest :app:assembleRelease` with JDK 21 and the Gradle version in `nightly.yml`.
-- Never download or install a toolchain (JDK, Gradle, Android SDK, container images), not even into a
-  temporary folder. If the tools are not already on the machine, do not build locally: leave it to CI and
-  say clearly that the change has not been built or tested.
+  See "Local builds" before running it.
 - `.github/workflows/nightly.yml` is the only workflow. It builds nightlies for pushes and once a day, and
   a stable GitHub Release for a version tag. Nightlies are workflow artifacts, not Releases.
 - `versionName` in `app/build.gradle.kts` is the next stable version and always has three numbers. Raise it
