@@ -62,6 +62,9 @@
         <activity
             android:name="top.lucas04.hyperpasskey.TroubleshootActivity"
             android:exported="false"/>
+        <receiver
+            android:name="top.lucas04.hyperpasskey.ShortcutPinnedReceiver"
+            android:exported="false"/>
         <service
             android:name="top.lucas04.hyperpasskey.UpdateDownloadService"
             android:exported="false"

@@ -164,7 +164,7 @@ public final class MainActivity extends ThemedActivity {
                 .setLongLabel(getString(R.string.passwords_long))
                 .setIcon(Icon.createWithResource(this, R.mipmap.ic_passwords))
                 .setIntent(new Intent(Intent.ACTION_VIEW).setClass(this, PasswordsActivity.class))
-                .build(), null);
+                .build(), ShortcutPinnedReceiver.callback(this));
     }
 
     void testPicker() {

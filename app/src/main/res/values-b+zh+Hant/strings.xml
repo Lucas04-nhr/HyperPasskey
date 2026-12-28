@@ -33,6 +33,7 @@
     <string name="open_preferred">開啟偏好的密碼管理工具</string>
     <string name="preferred_none">沒有可開啟的偏好密碼管理工具</string>
     <string name="pin_passwords">將「密碼與帳號」加入主畫面</string>
+    <string name="pin_done">已加入主畫面</string>
     <string name="pin_unsupported">主畫面不支援加入捷徑，可長按 Hyper Passkey 圖示使用</string>
     <string name="section_picker">檔案選擇器</string>
     <string name="test_picker">測試檔案選擇器</string>

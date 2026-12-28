@@ -33,6 +33,7 @@
     <string name="open_preferred">優先パスワードマネージャーを開く</string>
     <string name="preferred_none">開ける優先パスワードマネージャーがありません</string>
     <string name="pin_passwords">「パスワードとアカウント」をホーム画面に追加</string>
+    <string name="pin_done">ホーム画面に追加しました</string>
     <string name="pin_unsupported">ホームアプリがショートカットの追加に対応していません。Hyper Passkey のアイコンを長押ししてください。</string>
     <string name="section_picker">ファイル選択</string>
     <string name="test_picker">ファイル選択画面をテスト</string>

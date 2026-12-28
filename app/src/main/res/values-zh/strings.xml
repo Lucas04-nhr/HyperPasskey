@@ -33,6 +33,7 @@
     <string name="open_preferred">打开首选密码管理器</string>
     <string name="preferred_none">没有可打开的首选密码管理器</string>
     <string name="pin_passwords">将“密码和账号”添加到桌面</string>
+    <string name="pin_done">已添加到桌面</string>
     <string name="pin_unsupported">桌面不支持添加快捷方式，可长按 Hyper Passkey 图标使用</string>
     <string name="section_picker">文件选择器</string>
     <string name="test_picker">测试文件选择器</string>

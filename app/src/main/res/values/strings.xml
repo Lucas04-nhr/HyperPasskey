@@ -34,6 +34,7 @@
     <string name="open_preferred">Open the preferred password manager</string>
     <string name="preferred_none">There is no preferred password manager to open</string>
     <string name="pin_passwords">Add Passwords and accounts to the home screen</string>
+    <string name="pin_done">Added to the home screen</string>
     <string name="pin_unsupported">The launcher cannot add shortcuts. Long-press the Hyper Passkey icon instead.</string>
     <string name="section_picker">File picker</string>
     <string name="test_picker">Test the file picker</string>
