@@ -1,0 +1,16 @@
+HyperPasskey
+
+Original project
+----------------
+HyperPasskey is a fork of HyperNative by freefrank:
+https://github.com/freefrank/hypernative
+As of commit 61a37d94d7d64809ecdbe2832dd7b9fcded0159c, the original project
+does not include a license. The original code remains the copyright of its
+author and is not covered by the LICENSE file in this repository.
+
+Modifications and additions
+---------------------------
+Copyright (C) 2026 Lucas04-nhr
+The changes and additions made in this fork are licensed under the GNU Affero
+General Public License, version 3 or (at your option) any later version. The
+full text is in LICENSE.
