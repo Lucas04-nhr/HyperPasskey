@@ -2,7 +2,6 @@ package pro.dotslash.hypernative;
 
 import android.app.Activity;
 import android.content.ComponentName;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -25,10 +24,25 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.DataOutputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class MainActivity extends Activity {
-    private SharedPreferences prefs;
-    private boolean moduleActive;
+    private final Map<String, Switch> toggles = new LinkedHashMap<>();
+    private App app;
+    /** The framework connects asynchronously, usually shortly after the process starts. */
+    private final Runnable connectionListener = new Runnable() {
+        @Override
+        public void run() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    refreshToggles();
+                    refreshStatus();
+                }
+            });
+        }
+    };
     private TextView status;
     private LinearLayout root;
 
@@ -36,7 +50,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         setTheme(android.R.style.Theme_DeviceDefault_DayNight);
         super.onCreate(state);
-        prefs = openPrefs();
+        app = (App) getApplication();
 
         if ("test_picker".equals(getIntent().getStringExtra("action"))) {
             testPicker();
@@ -100,8 +114,10 @@ public class MainActivity extends Activity {
                 restartApps();
             }
         });
-        text("作用域：系统框架、设置、手机管家、扫一扫、设置存储。系统框架相关选项需要重启手机。", 13);
+        text("作用域：系统框架、设置、手机管家、扫一扫。系统框架相关选项需要重启手机。", 13);
 
+        app.setListener(connectionListener);
+        refreshToggles();
         refreshStatus();
     }
 
@@ -111,16 +127,27 @@ public class MainActivity extends Activity {
         if (status != null) refreshStatus();
     }
 
-    @SuppressWarnings("deprecation")
-    private SharedPreferences openPrefs() {
-        try {
-            // LSPosed redirects world-readable prefs so hooked processes can read them.
-            SharedPreferences p = getSharedPreferences(Prefs.FILE, Context.MODE_WORLD_READABLE);
-            moduleActive = true;
-            return p;
-        } catch (SecurityException e) {
-            moduleActive = false;
-            return getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE);
+    @Override
+    protected void onDestroy() {
+        app.removeListener(connectionListener);
+        super.onDestroy();
+    }
+
+    /** Shows the stored values. The switches stay disabled until the framework is connected. */
+    private void refreshToggles() {
+        SharedPreferences prefs = app.prefs();
+        for (Map.Entry<String, Switch> e : toggles.entrySet()) {
+            Switch sw = e.getValue();
+            sw.setOnCheckedChangeListener(null);
+            sw.setChecked(prefs == null || prefs.getBoolean(e.getKey(), true));
+            sw.setEnabled(prefs != null);
+            if (prefs == null) continue;
+            sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+                @Override
+                public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
+                    prefs.edit().putBoolean(e.getKey(), checked).apply();
+                }
+            });
         }
     }
 
@@ -129,7 +156,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 final StringBuilder sb = new StringBuilder();
-                sb.append(moduleActive ? "模块已激活" : "模块未激活：请在 LSPosed 中启用并勾选作用域").append('\n');
+                sb.append(app.prefs() != null ? "模块已激活" : "模块未激活：请在 LSPosed 中启用并勾选作用域").append('\n');
                 sb.append("首选 passkey：").append(label(secure("credential_service_primary"))).append('\n');
                 sb.append("自动填充：").append(label(secure("autofill_service"))).append('\n');
                 sb.append("小米文件管理：").append(installed("com.android.fileexplorer") ? "已安装" : "未安装");
@@ -273,20 +300,14 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- tiny view helpers
 
-    private void toggle(final String key, String label, String summary) {
+    private void toggle(String key, String label, String summary) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(0, dp(10), 0, dp(10));
-        final Switch sw = new Switch(this);
+        Switch sw = new Switch(this);
         sw.setText(label);
         sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        sw.setChecked(prefs.getBoolean(key, true));
-        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
-                prefs.edit().putBoolean(key, checked).apply();
-            }
-        });
+        toggles.put(key, sw);
         row.addView(sw);
         TextView s = new TextView(this);
         s.setText(summary);

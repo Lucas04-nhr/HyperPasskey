@@ -1,32 +1,34 @@
 package pro.dotslash.hypernative;
 
 import android.content.ComponentName;
+import android.content.ContentProvider;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.os.Binder;
 import android.util.Log;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 
-import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XSharedPreferences;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import io.github.libxposed.api.XposedModule;
 
 /**
  * Restores native Android behaviour on HyperOS (CN):
  * - DocumentsUI file picker instead of Xiaomi File Manager,
  * - third-party passkey / credential providers (replacement for HyperPasskey).
+ * Entry class of the libxposed module, listed in META-INF/xposed/java_init.list.
  */
-public class Hook implements IXposedHookLoadPackage {
+public class Hook extends XposedModule {
     static final String TAG = "HyperNative";
     static final String SELF = "pro.dotslash.hypernative";
 
@@ -35,15 +37,15 @@ public class Hook implements IXposedHookLoadPackage {
     static final Set<String> PROVIDER_KEYS = new HashSet<>(Arrays.asList(
             "autofill_service", "credential_service", "credential_service_primary"));
 
-    static XSharedPreferences sPrefs;
+    private volatile SharedPreferences prefs;
+    private final Set<String> hookedPackages = new HashSet<>();
 
-    static boolean on(String key) {
+    /** Remote preferences are cached by the framework and updated live when the module UI writes them. */
+    private boolean on(String key) {
         try {
-            if (sPrefs == null) {
-                sPrefs = new XSharedPreferences(SELF, Prefs.FILE);
-            }
-            if (sPrefs.hasFileChanged()) sPrefs.reload();
-            return sPrefs.getBoolean(key, true);
+            SharedPreferences p = prefs;
+            if (p == null) prefs = p = getRemotePreferences(Prefs.FILE);
+            return p.getBoolean(key, true);
         } catch (Throwable t) {
             return true; // default: everything enabled
         }
@@ -58,17 +60,29 @@ public class Hook implements IXposedHookLoadPackage {
     }
 
     @Override
-    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
-        String pkg = lp.packageName;
-        ClassLoader cl = lp.classLoader;
-        boolean systemServer = "android".equals(lp.processName) || "system".equals(lp.processName);
-        if (systemServer) log("system_server: load " + pkg);
-        if ("android".equals(pkg) && systemServer) {
-            hookSystemServer(cl);
-        } else if ("com.android.settings".equals(pkg)) {
+    public void onModuleLoaded(ModuleLoadedParam param) {
+        // Fetch now, so that hooks do not make the first IPC while holding system_server locks.
+        on(Prefs.NATIVE_PICKER);
+    }
+
+    @Override
+    public void onSystemServerStarting(SystemServerStartingParam param) {
+        log("system_server: starting");
+        hookSystemServer(param.getClassLoader());
+    }
+
+    @Override
+    public void onPackageReady(PackageReadyParam param) {
+        String pkg = param.getPackageName();
+        // Frameworks may report a package again when its class loader is updated (split APKs).
+        synchronized (hookedPackages) {
+            if (!hookedPackages.add(pkg)) return;
+        }
+        ClassLoader cl = param.getClassLoader();
+        if ("com.android.settings".equals(pkg)) {
             hookSettings(cl);
         } else if ("com.miui.securitycenter".equals(pkg)) {
-            hookSecurityCenter(cl, lp.processName);
+            hookSecurityCenter();
         } else if ("com.xiaomi.scanner".equals(pkg)) {
             hookScanner(cl);
         } else if ("com.android.providers.settings".equals(pkg)) {
@@ -76,71 +90,139 @@ public class Hook implements IXposedHookLoadPackage {
         }
     }
 
+    // ---------------------------------------------------------------- reflection helpers
+
+    static Class<?> findClass(String name, ClassLoader cl) throws ClassNotFoundException {
+        return Class.forName(name, false, cl);
+    }
+
+    static Class<?> findClassIfExists(String name, ClassLoader cl) {
+        try {
+            return findClass(name, cl);
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+
+    static Field findField(Class<?> cls, String name) throws NoSuchFieldException {
+        for (Class<?> c = cls; c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) {
+            }
+        }
+        throw new NoSuchFieldException(cls.getName() + "#" + name);
+    }
+
+    /** Calls the first method with this name that accepts the arguments, searching superclasses. */
+    static Object callMethod(Object target, String name, Object... args) throws Throwable {
+        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!m.getName().equals(name) || !accepts(m.getParameterTypes(), args)) continue;
+                m.setAccessible(true);
+                try {
+                    return m.invoke(target, args);
+                } catch (InvocationTargetException e) {
+                    throw e.getCause();
+                }
+            }
+        }
+        throw new NoSuchMethodException(target.getClass().getName() + "#" + name);
+    }
+
+    /** Reference parameters only: no caller passes primitives. */
+    private static boolean accepts(Class<?>[] types, Object[] args) {
+        if (types.length != args.length) return false;
+        for (int i = 0; i < types.length; i++) {
+            if (args[i] == null ? types[i].isPrimitive() : !types[i].isInstance(args[i])) return false;
+        }
+        return true;
+    }
+
+    /** Hooks every method with this name declared by the class itself and returns how many there are. */
+    private int hookAllMethods(Class<?> cls, String name, Hooker hooker) {
+        int n = 0;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (!m.getName().equals(name)) continue;
+            hook(m).intercept(hooker);
+            n++;
+        }
+        return n;
+    }
+
     // ---------------------------------------------------------------- system_server
 
-    static void hookSystemServer(ClassLoader cl) {
+    private void hookSystemServer(ClassLoader cl) {
         // File picker: ActivityTaskManagerServiceImpl.mayReferToFileExplore rewrites OPEN_DOCUMENT
         // to hyper.intent.action.OPEN_DOCUMENT in com.android.fileexplorer.
         try {
-            Class<?> atms = XposedHelpers.findClass("com.android.server.wm.ActivityTaskManagerServiceImpl", cl);
-            XposedBridge.hookAllMethods(atms, "mayReferToFileExplore", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam p) {
-                    if (on(Prefs.NATIVE_PICKER) && p.args.length > 0 && p.args[0] instanceof Intent) {
-                        p.setResult(p.args[0]);
-                    }
+            Class<?> atms = findClass("com.android.server.wm.ActivityTaskManagerServiceImpl", cl);
+            int n = hookAllMethods(atms, "mayReferToFileExplore", chain -> {
+                List<Object> args = chain.getArgs();
+                if (on(Prefs.NATIVE_PICKER) && !args.isEmpty() && args.get(0) instanceof Intent) {
+                    return args.get(0);
                 }
+                return chain.proceed();
             });
-            log("system: file picker hook installed");
+            log("system: file picker hooks=" + n);
         } catch (Throwable t) {
             warn("system: file picker hook failed", t);
         }
 
         // Credential chooser UI: use Google's (Xiaomi leaves the OEM component empty on CN builds).
         try {
-            Class<?> factory = XposedHelpers.findClass("android.credentials.selection.IntentFactory", cl);
-            XposedBridge.hookAllMethods(factory, "getOemOverrideComponentName", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam p) {
-                    if (!on(Prefs.GMS_CHOOSER) || p.args.length < 2 || !(p.args[0] instanceof Context)) return;
-                    try {
-                        ComponentName cn = ComponentName.unflattenFromString(GMS_CHOOSER);
-                        if (!isUsable((Context) p.args[0], cn)) return;
-                        Object builder = p.args[1];
-                        XposedHelpers.callMethod(builder, "setOemUiPackageName", cn.getPackageName());
-                        Class<?> status = XposedHelpers.findClass(
-                                "android.credentials.selection.IntentCreationResult$OemUiUsageStatus", cl);
-                        XposedHelpers.callMethod(builder, "setOemUiUsageStatus",
-                                XposedHelpers.getStaticObjectField(status, "SUCCESS"));
-                        p.setResult(cn);
-                    } catch (Throwable t) {
-                        warn("system: OEM chooser override failed", t);
-                    }
-                }
+            Class<?> factory = findClass("android.credentials.selection.IntentFactory", cl);
+            int n = hookAllMethods(factory, "getOemOverrideComponentName", chain -> {
+                ComponentName cn = on(Prefs.GMS_CHOOSER) ? overrideChooser(chain.getArgs(), cl) : null;
+                return cn != null ? cn : chain.proceed();
             });
-            log("system: credential chooser hook installed");
+            log("system: credential chooser hooks=" + n);
         } catch (Throwable t) {
             warn("system: credential chooser hook failed", t);
         }
 
         // Hybrid (cross-device) passkeys: Xiaomi points config to com.miui.passwords.
         try {
-            Class<?> session = XposedHelpers.findClass("com.android.server.credentials.RequestSession", cl);
-            final Field hybrid = XposedHelpers.findField(session, "mHybridService");
-            XposedBridge.hookAllConstructors(session, new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam p) {
-                    if (!on(Prefs.GMS_HYBRID)) return;
-                    try {
-                        hybrid.set(p.thisObject, GMS_HYBRID);
-                    } catch (Throwable t) {
-                        warn("system: set mHybridService failed", t);
+            Class<?> session = findClass("com.android.server.credentials.RequestSession", cl);
+            Field hybrid = findField(session, "mHybridService");
+            int n = 0;
+            for (Constructor<?> c : session.getDeclaredConstructors()) {
+                hook(c).intercept(chain -> {
+                    Object result = chain.proceed();
+                    if (on(Prefs.GMS_HYBRID)) {
+                        try {
+                            hybrid.set(chain.getThisObject(), GMS_HYBRID);
+                        } catch (Throwable t) {
+                            warn("system: set mHybridService failed", t);
+                        }
                     }
-                }
-            });
-            log("system: hybrid service hook installed");
+                    return result;
+                });
+                n++;
+            }
+            log("system: hybrid service hooks=" + n);
         } catch (Throwable t) {
             warn("system: hybrid service hook failed", t);
+        }
+    }
+
+    /** Returns Google's chooser after recording it in the result builder, or null to keep the default. */
+    private static ComponentName overrideChooser(List<Object> args, ClassLoader cl) {
+        if (args.size() < 2 || !(args.get(0) instanceof Context)) return null;
+        try {
+            ComponentName cn = ComponentName.unflattenFromString(GMS_CHOOSER);
+            if (!isUsable((Context) args.get(0), cn)) return null;
+            Object builder = args.get(1);
+            callMethod(builder, "setOemUiPackageName", cn.getPackageName());
+            Class<?> status = findClass(
+                    "android.credentials.selection.IntentCreationResult$OemUiUsageStatus", cl);
+            callMethod(builder, "setOemUiUsageStatus", findField(status, "SUCCESS").get(null));
+            return cn;
+        } catch (Throwable t) {
+            warn("system: OEM chooser override failed", t);
+            return null;
         }
     }
 
@@ -169,35 +251,28 @@ public class Hook implements IXposedHookLoadPackage {
     static Field sIntlField;
     static boolean sIntlOriginal;
     static Object sUnsafe;
+    static Method sPutBoolean;
     static long sIntlOffset;
 
-    static void setIntl(boolean value) {
-        XposedHelpers.callMethod(sUnsafe, "putBoolean",
-                new Class<?>[]{Object.class, long.class, boolean.class},
-                sIntlField.getDeclaringClass(), sIntlOffset, value);
+    static void setIntl(boolean value) throws ReflectiveOperationException {
+        sPutBoolean.invoke(sUnsafe, sIntlField.getDeclaringClass(), sIntlOffset, value);
     }
 
     /** Temporarily reports miui.os.Build.IS_INTERNATIONAL_BUILD = true while the hooked method runs. */
-    static final XC_MethodHook INTL_SPOOF = new XC_MethodHook() {
-        @Override
-        protected void beforeHookedMethod(MethodHookParam p) {
-            if (sIntlField == null || !on(Prefs.SETTINGS_PROVIDERS)) return;
-            SPOOF_LOCK.lock();
-            int[] depth = SPOOF_DEPTH.get();
-            try {
-                if (depth[0]++ == 0) {
+    private final Hooker intlSpoof = chain -> {
+        if (!on(Prefs.SETTINGS_PROVIDERS)) return chain.proceed();
+        SPOOF_LOCK.lock();
+        int[] depth = SPOOF_DEPTH.get();
+        try {
+            if (depth[0]++ == 0) {
+                try {
                     setIntl(true);
+                } catch (Throwable t) {
+                    warn("settings: spoof failed", t);
                 }
-            } catch (Throwable t) {
-                warn("settings: spoof failed", t);
             }
-            p.setObjectExtra("hn_spoof", Boolean.TRUE);
-        }
-
-        @Override
-        protected void afterHookedMethod(MethodHookParam p) {
-            if (p.getObjectExtra("hn_spoof") == null) return;
-            int[] depth = SPOOF_DEPTH.get();
+            return chain.proceed();
+        } finally {
             try {
                 if (--depth[0] == 0) setIntl(sIntlOriginal);
             } catch (Throwable t) {
@@ -208,13 +283,14 @@ public class Hook implements IXposedHookLoadPackage {
         }
     };
 
-    static void hookSettings(ClassLoader cl) {
+    private void hookSettings(ClassLoader cl) {
         try {
-            sIntlField = XposedHelpers.findField(XposedHelpers.findClass("miui.os.Build", cl), "IS_INTERNATIONAL_BUILD");
+            sIntlField = findField(findClass("miui.os.Build", cl), "IS_INTERNATIONAL_BUILD");
             // ART refuses Field.set on static final fields: write the static slot with Unsafe instead.
             Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
-            sUnsafe = XposedHelpers.getStaticObjectField(unsafeClass, "theUnsafe");
-            sIntlOffset = XposedHelpers.getIntField(sIntlField, "offset");
+            sUnsafe = findField(unsafeClass, "theUnsafe").get(null);
+            sPutBoolean = unsafeClass.getMethod("putBoolean", Object.class, long.class, boolean.class);
+            sIntlOffset = findField(Field.class, "offset").getInt(sIntlField);
             sIntlOriginal = sIntlField.getBoolean(null);
             log("settings: IS_INTERNATIONAL_BUILD=" + sIntlOriginal + " offset=" + sIntlOffset);
         } catch (Throwable t) {
@@ -228,15 +304,15 @@ public class Hook implements IXposedHookLoadPackage {
         hookAll(cl, base + "DefaultCombinedPicker", "setDefaultKey");
         // Gear / left side of a provider row: CN build refuses to open the provider's settings.
         try {
-            Class<?> listener = XposedHelpers.findClass(
+            Class<?> listener = findClass(
                     base + "CredentialManagerPreferenceController$CombiPreference$OnCombiPreferenceClickListener", cl);
             int n = 0;
             for (int i = 1; i < 30; i++) {
-                Class<?> c = XposedHelpers.findClassIfExists(base + "CredentialManagerPreferenceController$" + i, cl);
+                Class<?> c = findClassIfExists(base + "CredentialManagerPreferenceController$" + i, cl);
                 if (c == null || !listener.isAssignableFrom(c)) continue;
                 for (Method m : c.getDeclaredMethods()) {
                     if (m.getName().equals("onLeftSideClicked")) {
-                        XposedBridge.hookMethod(m, INTL_SPOOF);
+                        hook(m).intercept(intlSpoof);
                         n++;
                     }
                 }
@@ -247,9 +323,9 @@ public class Hook implements IXposedHookLoadPackage {
         }
     }
 
-    static void hookAll(ClassLoader cl, String cls, String method) {
+    private void hookAll(ClassLoader cl, String cls, String method) {
         try {
-            int n = XposedBridge.hookAllMethods(XposedHelpers.findClass(cls, cl), method, INTL_SPOOF).size();
+            int n = hookAllMethods(findClass(cls, cl), method, intlSpoof);
             log("settings: " + cls.substring(cls.lastIndexOf('.') + 1) + "." + method + " hooks=" + n);
         } catch (Throwable t) {
             warn("settings: hook " + cls + "." + method + " failed", t);
@@ -258,21 +334,19 @@ public class Hook implements IXposedHookLoadPackage {
 
     // ---------------------------------------------------------------- Security Center
 
-    static void hookSecurityCenter(ClassLoader cl, String process) {
-        XC_MethodHook guard = new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam p) {
-                if (p.args.length < 3 || !PROVIDER_KEYS.contains(String.valueOf(p.args[1]))) return;
-                if (!on(Prefs.BLOCK_SC_RESET)) return;
-                log("securitycenter: blocked " + p.args[1] + "=" + p.args[2]);
-                p.setResult(Boolean.TRUE);
-            }
+    private void hookSecurityCenter() {
+        Hooker guard = chain -> {
+            List<Object> args = chain.getArgs();
+            if (args.size() < 3 || !PROVIDER_KEYS.contains(String.valueOf(args.get(1)))
+                    || !on(Prefs.BLOCK_SC_RESET)) return chain.proceed();
+            log("securitycenter: blocked " + args.get(1) + "=" + args.get(2));
+            return Boolean.TRUE;
         };
         try {
             Class<?> secure = android.provider.Settings.Secure.class;
-            int n = XposedBridge.hookAllMethods(secure, "putString", guard).size()
-                    + XposedBridge.hookAllMethods(secure, "putStringForUser", guard).size();
-            log("securitycenter(" + process + "): provider reset guard hooks=" + n);
+            int n = hookAllMethods(secure, "putString", guard)
+                    + hookAllMethods(secure, "putStringForUser", guard);
+            log("securitycenter: provider reset guard hooks=" + n);
         } catch (Throwable t) {
             warn("securitycenter: hook failed", t);
         }
@@ -281,50 +355,47 @@ public class Hook implements IXposedHookLoadPackage {
     // ---------------------------------------------------------------- SettingsProvider (system_server)
 
     /** Let the module UI read the hidden credential_service* keys to show the current provider. */
-    static void hookSettingsProvider(ClassLoader cl) {
-        Class<?> provider = XposedHelpers.findClassIfExists("com.android.providers.settings.SettingsProvider", cl);
+    private void hookSettingsProvider(ClassLoader cl) {
+        Class<?> provider = findClassIfExists("com.android.providers.settings.SettingsProvider", cl);
         if (provider == null) {
             log("settingsprovider: class not found");
             return;
         }
         // enforceSettingReadable is private and gets inlined into its AOT-compiled callers, so hooking
         // it has no effect. Instead, run HyperNative's own GET_secure calls for these keys as system.
-        int n = XposedBridge.hookAllMethods(provider, "call", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam p) {
-                if (p.args.length != 3 || !"GET_secure".equals(p.args[0])
-                        || !PROVIDER_KEYS.contains(String.valueOf(p.args[1]))) return;
-                try {
-                    if (SELF.equals(XposedHelpers.callMethod(p.thisObject, "getCallingPackage"))) {
-                        p.setObjectExtra("token", android.os.Binder.clearCallingIdentity());
-                    }
-                } catch (Throwable ignored) {
-                }
+        int n = hookAllMethods(provider, "call", chain -> {
+            List<Object> args = chain.getArgs();
+            if (args.size() != 3 || !"GET_secure".equals(args.get(0))
+                    || !PROVIDER_KEYS.contains(String.valueOf(args.get(1)))
+                    || !isSelf(chain.getThisObject())) return chain.proceed();
+            long token = Binder.clearCallingIdentity();
+            try {
+                return chain.proceed();
+            } finally {
+                Binder.restoreCallingIdentity(token);
             }
-
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-                Object token = p.getObjectExtra("token");
-                if (token != null) android.os.Binder.restoreCallingIdentity((Long) token);
-            }
-        }).size();
+        });
         log("settingsprovider: readable hook=" + n);
+    }
+
+    private static boolean isSelf(Object provider) {
+        try {
+            return SELF.equals(((ContentProvider) provider).getCallingPackage());
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     // ---------------------------------------------------------------- Scanner
 
-    static void hookScanner(ClassLoader cl) {
-        Class<?> bean = XposedHelpers.findClassIfExists("com.xiaomi.scanner.module.code.utils.bean.MiFiDoBean", cl);
+    private void hookScanner(ClassLoader cl) {
+        Class<?> bean = findClassIfExists("com.xiaomi.scanner.module.code.utils.bean.MiFiDoBean", cl);
         if (bean == null) {
             log("scanner: MiFiDoBean not found");
             return;
         }
-        XposedBridge.hookAllMethods(bean, "getAppPackageName", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam p) {
-                if (on(Prefs.SCANNER_FIDO)) p.setResult("");
-            }
-        });
-        log("scanner: FIDO hook installed");
+        int n = hookAllMethods(bean, "getAppPackageName",
+                chain -> on(Prefs.SCANNER_FIDO) ? "" : chain.proceed());
+        log("scanner: FIDO hooks=" + n);
     }
 }

@@ -9,12 +9,10 @@
             <action android:name="android.intent.action.MAIN" />
         </intent>
     </queries>
-    <application android:label="HyperNative" android:icon="@mipmap/ic_launcher" android:hasCode="true">
-        <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="HyperOS 原生文件选择器与第三方 passkey 提供方" />
-        <meta-data android:name="xposedminversion" android:value="93" />
-        <meta-data android:name="xposedsharedprefs" android:value="true" />
-        <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
+    <application android:name="pro.dotslash.hypernative.App" android:label="HyperNative"
+        android:description="@string/module_description" android:icon="@mipmap/ic_launcher" android:hasCode="true">
+        <provider android:name="io.github.libxposed.service.XposedProvider"
+            android:authorities="pro.dotslash.hypernative.XposedService" android:exported="true" />
 
         <activity android:name="pro.dotslash.hypernative.MainActivity" android:label="HyperNative" android:exported="true">
             <intent-filter>

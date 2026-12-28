@@ -1,6 +1,6 @@
 package pro.dotslash.hypernative;
 
-/** Shared preference keys. The module UI writes them, hooks read them via XSharedPreferences. */
+/** Shared preference keys. The module UI writes them, hooks read them; both use libxposed remote preferences. */
 final class Prefs {
     static final String FILE = "config";
 

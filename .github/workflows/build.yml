@@ -12,7 +12,7 @@ permissions:
 
 env:
   R8_VERSION: 8.5.35
-  XPOSED_API_URL: https://api.xposed.info/de/robv/android/xposed/api/82/api-82.jar
+  LIBXPOSED_VERSION: 102.0.0
 
 jobs:
   build:
@@ -35,14 +35,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/libs"
           curl -fsSL -o "$RUNNER_TEMP/libs/r8.jar" \
             "https://dl.google.com/android/maven2/com/android/tools/r8/$R8_VERSION/r8-$R8_VERSION.jar"
-          curl -fsSL -o "$RUNNER_TEMP/libs/xposed-api.jar" "$XPOSED_API_URL"
+          for lib in api service interface; do
+            curl -fsSL -o "$RUNNER_TEMP/libs/$lib.aar" \
+              "https://repo1.maven.org/maven2/io/github/libxposed/$lib/$LIBXPOSED_VERSION/$lib-$LIBXPOSED_VERSION.aar"
+            unzip -p "$RUNNER_TEMP/libs/$lib.aar" classes.jar > "$RUNNER_TEMP/libs/libxposed-$lib.jar"
+          done
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           PLATFORM="$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)"
           {
             echo "JAVA_BIN=$JAVA_HOME/bin"
             echo "PYTHON=$(command -v python)"
             echo "R8_JAR=$RUNNER_TEMP/libs/r8.jar"
-            echo "XPOSED_JAR=$RUNNER_TEMP/libs/xposed-api.jar"
+            echo "XPOSED_API_JAR=$RUNNER_TEMP/libs/libxposed-api.jar"
+            echo "XPOSED_SERVICE_JAR=$RUNNER_TEMP/libs/libxposed-service.jar"
+            echo "XPOSED_INTERFACE_JAR=$RUNNER_TEMP/libs/libxposed-interface.jar"
             echo "ANDROID_JAR=$PLATFORM/android.jar"
             echo "ZIPALIGN=$BT/zipalign"
             echo "AAPT=$BT/aapt"

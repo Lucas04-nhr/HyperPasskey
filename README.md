@@ -20,11 +20,13 @@ LSPosed / Xposed 模块，让国行 HyperOS 恢复 Android 原生行为：
 
 在以下环境测试：HyperOS OS4.0.16.0.XBMCNXM（Android 17，平板）、Vector（LSPosed 分支）v2.2 + NeoZygisk、KernelSU。
 
+模块使用 [libxposed](https://github.com/libxposed/api) 现代 API（目标版本 102），要求框架支持 API 101 或更高（Vector 2.0+）；不再支持只有旧版 Xposed API 的框架。
+
 ## 安装
 
 已上架 LSPosed 模块仓库（Vector / LSPosed 管理器的“仓库”页可直接搜索安装）：[modules.lsposed.org/module/pro.dotslash.hypernative](https://modules.lsposed.org/module/pro.dotslash.hypernative)（[GitHub](https://github.com/Xposed-Modules-Repo/pro.dotslash.hypernative)）。也可以从本仓库的 [Releases](https://github.com/freefrank/hypernative/releases) 下载 APK。
 
-1. 安装 APK，在 LSPosed 中启用，作用域勾选：**系统框架**、**设置**、**手机管家**、**扫一扫**、**设置存储**（SettingsProvider）。
+1. 安装 APK，在 LSPosed 中启用，作用域勾选：**系统框架**、**设置**、**手机管家**、**扫一扫**。
 2. **重启手机**（文件选择器、凭据选择界面、跨设备 passkey 在 system_server 中生效）。
 3. 如果之前装了 HyperPasskey，请停用它，避免重复 hook。
 
@@ -32,7 +34,7 @@ Vector CLI（root）：
 
 ```sh
 C=/data/adb/lspd/cli
-$C scope set pro.dotslash.hypernative system/0 com.android.settings/0 com.miui.securitycenter/0 com.xiaomi.scanner/0 com.android.providers.settings/0
+$C scope set pro.dotslash.hypernative system/0 com.android.settings/0 com.miui.securitycenter/0 com.xiaomi.scanner/0
 $C modules enable pro.dotslash.hypernative
 ```
 
@@ -54,7 +56,9 @@ Android 12 起普通应用无权读取；模块在 SettingsProvider 中只对 Hy
 | 扫一扫 | `MiFiDoBean.getAppPackageName` | 返回空字符串 |
 | 设置存储（system_server） | `SettingsProvider.call`（`GET_secure`） | 仅对 HyperNative 读取 `credential_service*` / `autofill_service` 时以 system 身份执行（模块界面直接调用 `GET_secure`，绕过 `Settings.Secure` 客户端的隐藏键检查） |
 
-配置通过 LSPosed 的 `xposedsharedprefs`（`XSharedPreferences`）共享给被 hook 的进程。
+配置通过 libxposed 的 remote preferences 共享给被 hook 的进程。模块未启用时界面中的开关不可用。
+
+模块入口、API 版本和作用域在 `META-INF/xposed/` 中声明。设置存储运行在 system_server 中，由“系统框架”（`system`）作用域覆盖。
 
 ## 构建
 
@@ -64,7 +68,7 @@ Android 12 起普通应用无权读取；模块在 SettingsProvider 中只对 Hy
 ./build.sh        # 输出 out/hypernative.apk
 ```
 
-依赖路径可用环境变量覆盖（`JAVA_BIN`、`ANDROID_JAR`、`XPOSED_JAR`、`R8_JAR`、`PYTHON`、`AAPT`、`ZIPALIGN`、`APKSIGNER_JAR`、`KEYSTORE`、`KS_PASS`），见 `build.sh` 顶部。
+依赖路径可用环境变量覆盖（`JAVA_BIN`、`ANDROID_JAR`、`XPOSED_API_JAR`、`XPOSED_SERVICE_JAR`、`XPOSED_INTERFACE_JAR`、`R8_JAR`、`PYTHON`、`AAPT`、`ZIPALIGN`、`APKSIGNER_JAR`、`KEYSTORE`、`KS_PASS`），见 `build.sh` 顶部。
 
 资源：`aapt` 只用来生成 `resources.arsc`。所有 XML（Manifest、自适应图标）由 `mkxml.py`（pyaxml）编译，
 它会把 `@type/name` 解析成 `resources.arsc` 里的资源 ID 并写成真正的引用。

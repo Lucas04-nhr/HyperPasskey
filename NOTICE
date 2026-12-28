@@ -14,3 +14,9 @@ Copyright (C) 2026 Lucas04-nhr
 The changes and additions made in this fork are licensed under the GNU Affero
 General Public License, version 3 or (at your option) any later version. The
 full text is in LICENSE.
+
+Third-party components
+----------------------
+The APK bundles io.github.libxposed:service and io.github.libxposed:interface
+(https://github.com/libxposed/service), licensed under the Apache License,
+Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
