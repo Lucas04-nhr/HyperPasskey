@@ -267,12 +267,12 @@ internal fun AboutPage(
                             }
                             AboutCard {
                                 ArrowPreference(
-                                    title = stringResource(R.string.legal_title),
-                                    onClick = { activity.startActivity(Intent(activity, LegalActivity::class.java)) },
-                                )
-                                ArrowPreference(
                                     title = stringResource(R.string.licenses_title),
                                     onClick = onOpenLicenses,
+                                )
+                                ArrowPreference(
+                                    title = stringResource(R.string.legal_title),
+                                    onClick = { activity.startActivity(Intent(activity, LegalActivity::class.java)) },
                                 )
                                 val commit = data.shortCommit()
                                 if (commit != null) {
