@@ -43,6 +43,12 @@ public final class MainActivity extends ThemedActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         app = (App) getApplication();
+        if (!Onboarding.isAccepted(this)) {
+            // Finishing here skips onResume, so nothing connects to the network before the user agreed
+            startActivity(new Intent(this, OnboardingActivity.class));
+            finish();
+            return;
+        }
         LaunchAnimation launchAnimation = LaunchAnimation.install(this);
         refreshDone.add(launchAnimation::markReady);
         // Do not keep the splash screen if the framework or the settings provider is slow to answer
@@ -106,6 +112,7 @@ public final class MainActivity extends ThemedActivity {
     /** Shows the stored values. The switches stay disabled until the framework is connected. */
     private void readSwitches() {
         SharedPreferences prefs = app.prefs();
+        if (prefs != null) Onboarding.restoreFeatures(this, prefs);
         state.setConnected(prefs != null);
         for (String key : Prefs.ALL) {
             state.getSwitches().put(key, prefs == null || prefs.getBoolean(key, true));

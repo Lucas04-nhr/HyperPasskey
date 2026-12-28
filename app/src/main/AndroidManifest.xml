@@ -51,6 +51,12 @@
             android:noHistory="true"
             android:taskAffinity="top.lucas04.hyperpasskey.passwords"/>
         <activity
+            android:name="top.lucas04.hyperpasskey.OnboardingActivity"
+            android:exported="false"/>
+        <activity
+            android:name="top.lucas04.hyperpasskey.LegalActivity"
+            android:exported="false"/>
+        <activity
             android:name="top.lucas04.hyperpasskey.SystemStatusActivity"
             android:exported="false"/>
         <activity

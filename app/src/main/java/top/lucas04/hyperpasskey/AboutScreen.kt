@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -36,6 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,7 +71,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.local.esimh4ui.ThemeConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -78,6 +82,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import io.github.local.esimh4ui.AppIcons
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -91,11 +96,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
  * The About page, laid out like the About page of the Miuix example app:
  * the HyperOS background effect behind the app icon, name and version, then cards for the
- * repository, the authors, and the licenses and build. Scrolling fades the header and the effect
+ * repository, the authors, the statement, licenses and build, and the agreement. Scrolling fades the header and the effect
  * out and the bar title in. Seven taps on the header export the logs, seven on the copyright line
  * unlock the texture settings of the background.
  */
@@ -116,6 +122,8 @@ internal fun AboutPage(
     val haptic = LocalHapticFeedback.current
     val logExport = remember(activity) { LogExport(activity) }
     val texture = remember { TextureSettings() }
+    var askWithdraw by remember { mutableStateOf(false) }
+    var withdrawing by remember { mutableStateOf(false) }
     var showTextureSet by remember { mutableStateOf(false) }
     var textureUnlocked by remember { mutableStateOf(ThemeConfig.showTexture) }
     var copyrightTaps by remember { mutableIntStateOf(0) }
@@ -259,6 +267,10 @@ internal fun AboutPage(
                             }
                             AboutCard {
                                 ArrowPreference(
+                                    title = stringResource(R.string.legal_title),
+                                    onClick = { activity.startActivity(Intent(activity, LegalActivity::class.java)) },
+                                )
+                                ArrowPreference(
                                     title = stringResource(R.string.licenses_title),
                                     onClick = onOpenLicenses,
                                 )
@@ -270,6 +282,18 @@ internal fun AboutPage(
                                         onClick = { open(data.commitUrl()) },
                                     )
                                 }
+                            }
+                            AboutCard {
+                                ArrowPreference(
+                                    title = stringResource(R.string.onboarding_show_again),
+                                    onClick = {
+                                        activity.startActivity(Intent(activity, OnboardingActivity::class.java))
+                                    },
+                                )
+                                ArrowPreference(
+                                    title = stringResource(R.string.consent_withdraw),
+                                    onClick = { askWithdraw = true },
+                                )
                             }
                             Text(
                                 text = stringResource(R.string.about_copyright, data.years()),
@@ -304,6 +328,70 @@ internal fun AboutPage(
     }
     }
     TextureSetSheet(showTextureSet, texture) { showTextureSet = false }
+    WithdrawDialog(
+        show = askWithdraw,
+        busy = withdrawing,
+        // Stays open until the features are off and the app closes
+        onDismiss = { if (!withdrawing) askWithdraw = false },
+        onConfirm = {
+            withdrawing = true
+            Onboarding.withdraw(activity)
+        },
+    )
+}
+
+/** How long the confirm button stays disabled, because confirming turns all features off. */
+private const val WITHDRAW_COUNTDOWN_SECONDS = 10
+
+@Composable
+private fun WithdrawDialog(show: Boolean, busy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    // Starts again each time the dialog opens
+    var secondsLeft by remember { mutableIntStateOf(WITHDRAW_COUNTDOWN_SECONDS) }
+    LaunchedEffect(show) {
+        if (!show) return@LaunchedEffect
+        secondsLeft = WITHDRAW_COUNTDOWN_SECONDS
+        while (secondsLeft > 0) {
+            delay(1000)
+            secondsLeft--
+        }
+    }
+    WindowDialog(
+        show = show,
+        title = stringResource(R.string.consent_withdraw),
+        summary = stringResource(R.string.consent_withdraw_text),
+        onDismissRequest = onDismiss,
+    ) {
+        // One button per row: the English label does not fit in half the width
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val confirm = stringResource(R.string.consent_withdraw_confirm)
+            TextButton(
+                text = when {
+                    busy -> stringResource(R.string.consent_withdrawing)
+                    secondsLeft > 0 -> "$confirm ($secondsLeft)"
+                    else -> confirm
+                },
+                onClick = onConfirm,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy && secondsLeft == 0,
+                // Red, and a paler red while it cannot be tapped
+                colors = ButtonDefaults.textButtonColors(
+                    color = MiuixTheme.colorScheme.error,
+                    disabledColor = MiuixTheme.colorScheme.error.copy(alpha = 0.5f),
+                    textColor = MiuixTheme.colorScheme.onError,
+                    disabledTextColor = MiuixTheme.colorScheme.onError.copy(alpha = 0.8f),
+                ),
+            )
+            TextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy,
+            )
+        }
+    }
 }
 
 @Composable
@@ -373,7 +461,7 @@ private fun TextureSetSheet(show: Boolean, settings: TextureSettings, onDismiss:
     }
 }
 
-/** The gradient of the app icon and name over the background effect. */
+/** The gradient of the app icon and name over the background effect, here and on the first-run start page. */
 @Composable
 internal fun rememberNameBrush(isDark: Boolean): Brush =
     remember(isDark) {
@@ -387,7 +475,7 @@ internal fun rememberNameBrush(isDark: Boolean): Brush =
     }
 
 /** Fills what is drawn, such as an icon's glyph, with [brush]. */
-private fun Modifier.brushTint(brush: Brush): Modifier = this
+internal fun Modifier.brushTint(brush: Brush): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()

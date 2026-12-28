@@ -11,6 +11,7 @@ The release workflow publishes the section of the tagged version as the release 
 - Added update checks with a stable and a nightly channel. The app can download an update, check the file and open the installer.
 - The module scope now only offers the system framework, Settings, Security and Scanner, so that other apps cannot be selected by mistake. Each of the four can still be turned on or off.
 - The settings are now grouped into pages for features, system, personalization and status. The system status moved there from the home page.
+- Added first-run pages with a legal and privacy statement. The app asks for your agreement once, also after an update to this version, and does not go online before. On the About page you can read the statement again or withdraw your agreement, which turns all features off.
 - Added a troubleshooting page, which checks the module step by step and lists hooks that failed. Tap the status card on the home page seven times to open it.
 - The module logs can be exported to the Download folder from the troubleshooting page, or with seven taps on the app icon on the About page.
 - Added Texture Set, which adjusts the background of the About page. Tap the copyright line there seven times to unlock it.

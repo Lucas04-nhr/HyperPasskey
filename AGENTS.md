@@ -51,6 +51,19 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
 - All visible text is in `app/src/main/res` in four languages: `values` (English), `values-zh`,
   `values-b+zh+Hant` and `values-ja`. Change them together.
 
+## First run and agreement
+
+- `Onboarding.java` holds the first-run pages and the legal and privacy statement, shown by
+  `OnboardingActivity` (first launch) and `LegalActivity` (About page). Keep the statement true: change it in
+  all four languages when the app reads, stores or sends other data or needs other permissions, and raise
+  `STATEMENT_VERSION` when users have to agree again.
+- Make no network request before `Onboarding.isAccepted`.
+- Agreeing needs scrolling to the end and typing the code (`AgreementCode`), which appears after 10 seconds.
+- `Onboarding.withdraw` turns all switches off through the remote preferences, so it needs neither root nor a
+  restart. `Onboarding.restoreFeatures` brings them back after the user has agreed again.
+- For tests, seven taps on the first text of the statement in `LegalActivity` open the first-run pages with the
+  code and keep the saved agreement.
+
 ## Building and verification
 
 - `gradle :app:testDebugUnitTest :app:assembleRelease` with JDK 21 and the Gradle version in `nightly.yml`.
