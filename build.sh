@@ -17,9 +17,17 @@ R8=${R8_JAR:-/root/android-dev/r8/r8-8.5.35.jar}                   # com.android
 PY=${PYTHON:-/root/android-dev/venv/bin/python}                  # python with `pip install pyaxml lxml`
 KEYSTORE=${KEYSTORE:-debug.keystore}                      # generated on first build if missing
 KS_PASS=${KS_PASS:-android}
+# This fork's package name replaces the upstream one in a copy of the sources at build time. The sources
+# keep the upstream name so that upstream syncs do not conflict with (and silently undo) the rename.
+UPSTREAM_ID=pro.dotslash.hypernative
+APP_ID=top.lucas04.hyperpasskey
 
-rm -rf out && mkdir -p out/cls out/dex
-$J/javac -encoding UTF-8 --release 8 -nowarn -cp "$ANDROID_JAR:$XPOSED_API_JAR:$XPOSED_SERVICE_JAR:$XPOSED_INTERFACE_JAR" -d out/cls $(find src -name '*.java')
+rm -rf out && mkdir -p out/cls out/dex out/app
+cp -r AndroidManifest.xml META-INF src res out/app/
+find out/app -type f \( -name '*.java' -o -name '*.xml' -o -path '*/META-INF/*' \) -exec sed -i.bak "s/${UPSTREAM_ID//./\\.}/$APP_ID/g" {} +
+find out/app -name '*.bak' -exec rm -f {} +
+
+$J/javac -encoding UTF-8 --release 8 -nowarn -cp "$ANDROID_JAR:$XPOSED_API_JAR:$XPOSED_SERVICE_JAR:$XPOSED_INTERFACE_JAR" -d out/cls $(find out/app/src -name '*.java')
 $J/java -cp "$R8" com.android.tools.r8.D8 --release --min-api 30 \
     --lib "$ANDROID_JAR" --classpath "$XPOSED_API_JAR" --output out/dex \
     $(find out/cls -name '*.class') "$XPOSED_SERVICE_JAR" "$XPOSED_INTERFACE_JAR"
@@ -28,19 +36,19 @@ $J/java -cp "$R8" com.android.tools.r8.D8 --release --min-api 30 \
 # android: attributes, so every XML (manifest, adaptive icons) is compiled by mkxml.py instead;
 # aapt gets attribute-free placeholders to register the XML resource entries.
 mkdir -p out/res-stub
-cp -r res/. out/res-stub/
-for f in $(cd res && find . -name '*.xml' -not -path './values*'); do
-    tag=$(grep -o '<[a-z][a-z-]*' "res/$f" | head -1 | tr -d '<')
+cp -r out/app/res/. out/res-stub/
+for f in $(cd out/app/res && find . -name '*.xml' -not -path './values*'); do
+    tag=$(grep -o '<[a-z][a-z-]*' "out/app/res/$f" | head -1 | tr -d '<')
     echo "<$tag/>" > "out/res-stub/$f"
 done
-mkdir -p out/stub && echo '<manifest package="pro.dotslash.hypernative"/>' > out/stub/AndroidManifest.xml
+mkdir -p out/stub && echo "<manifest package=\"$APP_ID\"/>" > out/stub/AndroidManifest.xml
 "$AAPT" package -f -M out/stub/AndroidManifest.xml -S out/res-stub -I "$ANDROID_JAR" -F out/res.apk
 
-$PY -I mkxml.py AndroidManifest.xml out/AndroidManifest.bin out/res.apk
+$PY -I mkxml.py out/app/AndroidManifest.xml out/AndroidManifest.bin out/res.apk
 mkdir -p out/xml
-for f in $(cd res && find . -name '*.xml' -not -path './values*'); do
+for f in $(cd out/app/res && find . -name '*.xml' -not -path './values*'); do
     mkdir -p "out/xml/$(dirname "$f")"
-    $PY -I mkxml.py "res/$f" "out/xml/$f" out/res.apk
+    $PY -I mkxml.py "out/app/res/$f" "out/xml/$f" out/res.apk
 done
 
 $PY -I - <<'EOF'
@@ -63,7 +71,7 @@ with zipfile.ZipFile("out/res.apk") as src, zipfile.ZipFile("out/unsigned.apk", 
     z.write("out/AndroidManifest.bin", "AndroidManifest.xml", zipfile.ZIP_DEFLATED)
     z.write("out/dex/classes.dex", "classes.dex", zipfile.ZIP_DEFLATED)
     for name in ("java_init.list", "module.prop", "scope.list"):
-        z.write("META-INF/xposed/" + name, compress_type=zipfile.ZIP_DEFLATED)
+        z.write("out/app/META-INF/xposed/" + name, "META-INF/xposed/" + name, compress_type=zipfile.ZIP_DEFLATED)
 missing = set(compiled) - set(zipfile.ZipFile("out/res.apk").namelist())
 if missing:
     raise SystemExit("aapt did not register: %s" % sorted(missing))

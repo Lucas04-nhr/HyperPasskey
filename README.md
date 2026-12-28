@@ -34,8 +34,8 @@ Vector CLI（root）：
 
 ```sh
 C=/data/adb/lspd/cli
-$C scope set pro.dotslash.hypernative system/0 com.android.settings/0 com.miui.securitycenter/0 com.xiaomi.scanner/0
-$C modules enable pro.dotslash.hypernative
+$C scope set top.lucas04.hyperpasskey system/0 com.android.settings/0 com.miui.securitycenter/0 com.xiaomi.scanner/0
+$C modules enable top.lucas04.hyperpasskey
 ```
 
 模块界面会显示当前的首选 passkey 提供方。这个值（`credential_service_primary`）是隐藏的系统设置项，
