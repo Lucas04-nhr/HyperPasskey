@@ -10,8 +10,6 @@ import androidx.compose.animation.animateColorAsState
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
@@ -49,15 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -373,7 +373,7 @@ private fun TextureSetSheet(show: Boolean, settings: TextureSettings, onDismiss:
     }
 }
 
-/** The gradient of the app name over the background effect, under the app icon. */
+/** The gradient of the app icon and name over the background effect. */
 @Composable
 internal fun rememberNameBrush(isDark: Boolean): Brush =
     remember(isDark) {
@@ -386,20 +386,17 @@ internal fun rememberNameBrush(isDark: Boolean): Brush =
         )
     }
 
+/** Fills what is drawn, such as an icon's glyph, with [brush]. */
+private fun Modifier.brushTint(brush: Brush): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(brush, blendMode = BlendMode.SrcIn)
+    }
+
 /** App icon, name (with a gradient, like the Miuix example) and version; fades out on scroll. */
 @Composable
 private fun Header(versionText: String, isDark: Boolean, progress: () -> Float, onClick: () -> Unit) {
-    val context = LocalContext.current
-    // The launcher icon as the system draws it: the layers are images, not a glyph that could be tinted
-    val icon = remember {
-        val size = (112 * context.resources.displayMetrics.density).toInt()
-        Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
-            context.packageManager.getApplicationIcon(context.packageName).run {
-                setBounds(0, 0, size, size)
-                draw(Canvas(bitmap))
-            }
-        }.asImageBitmap()
-    }
     val nameBrush = rememberNameBrush(isDark)
     val tappable = Modifier.clickable(interactionSource = null, indication = null, onClick = onClick)
     Column(
@@ -414,7 +411,12 @@ private fun Header(versionText: String, isDark: Boolean, progress: () -> Float, 
             },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(bitmap = icon, contentDescription = null, modifier = tappable.size(112.dp))
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_launcher_monochrome),
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurface,
+            modifier = tappable.size(160.dp).brushTint(nameBrush),
+        )
         BasicText(
             text = stringResource(R.string.app_name),
             modifier = tappable.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp),

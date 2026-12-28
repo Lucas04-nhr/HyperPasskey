@@ -13,7 +13,8 @@ automatically. The displayed name is `Hyper Passkey`; the log tag is still `Hype
 - `src/pro/dotslash/hypernative/`: `Hook.java` (libxposed entry point and all hooks: system_server,
   Settings, Security Center, Xiaomi scanner, SettingsProvider) and `Prefs.java` (preference keys. The UI
   writes them and the hooks read them, both through libxposed remote preferences).
-- `res/`: icons and shortcuts. `tools/make_icons.py` generates the icon layers in `res/drawable-nodpi/`.
+- `res/`: icons and shortcuts. The icons of the app and of the passwords shortcut are vector layers
+  (`res/drawable/ic_launcher_*.xml`, `ic_passwords_*.xml`) in the system dynamic colors.
 - `META-INF/xposed/`: entry class, API versions and scope of the module. With
   `staticScope=true` users can turn each app in `scope.list` on or off, but cannot add others. A newly
   hooked app must be added to that list.

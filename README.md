@@ -87,7 +87,7 @@ gradle :app:testDebugUnitTest :app:assembleRelease   # 输出 app/build/outputs/
 
 - `src/`、`res/`、`META-INF/xposed/`：来自上游的 Hook、图标和模块信息，构建时把包名替换为 `top.lucas04.hyperpasskey`。
 - `app/`：应用界面、更新功能和四种语言的文字；`ui/`：与 Hyper eSIM 共用的 Miuix 界面代码。
-- 图标由 `tools/make_icons.py`（Pillow）生成，输出到 `res/drawable-nodpi/`。
+- 应用图标和“密码和账号”快捷方式的图标是 `res/drawable/` 中的矢量图层（`ic_launcher_*.xml`、`ic_passwords_*.xml`），颜色取自系统动态取色。
 
 ## CI / Release
 

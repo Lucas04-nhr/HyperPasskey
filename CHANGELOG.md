@@ -5,6 +5,7 @@ The release workflow publishes the section of the tagged version as the release 
 ## 2.0.0
 
 - The app is now called Hyper Passkey and has a new interface built with Miuix, with a floating bottom bar, dynamic colors and dark mode.
+- The app and its passwords shortcut have new layered icons that follow the system's dynamic colors, dark mode and themed icons. The About page shows the new app icon too.
 - Added Simplified Chinese, Traditional Chinese, Japanese and English. The language can be changed under Personalization.
 - An update that only changes the app itself no longer needs a restart. The home page shows whether the running system hooks belong to the installed version and offers a soft reboot only when they do not. Updating from an older version to this one still needs one restart.
 - Added update checks with a stable and a nightly channel. The app can download an update, check the file and open the installer.
