@@ -8,6 +8,7 @@ The release workflow publishes the section of the tagged version as the release 
 - Shortened some texts, such as the dialog for withdrawing your agreement.
 - The copyright notice on the About page now shows only the current year, based on the device’s date.
 - Local builds now use the `-debug` suffix. You can update to a published build with the same build number.
+- The About page now shows only the maintainer’s GitHub profile and avatar.
 
 ## 2.0.0
 
