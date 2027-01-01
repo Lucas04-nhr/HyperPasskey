@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.local.esimh4ui.ThemeConfig
+import java.time.Year
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -296,7 +297,7 @@ internal fun AboutPage(
                                 )
                             }
                             Text(
-                                text = stringResource(R.string.about_copyright, data.years()),
+                                text = stringResource(R.string.about_copyright, Year.now().toString()),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(interactionSource = null, indication = null) {
